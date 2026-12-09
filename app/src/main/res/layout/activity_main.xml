@@ -30,7 +30,7 @@
         android:orientation="vertical"
         android:padding="10dp">
 
-        <!-- Text Input + Set + Emoji -->
+        <!-- Text Input + Mic + Set + Emoji -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -43,12 +43,19 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="#2A2A2A"
-                android:hint="Caption likhein..."
+                android:hint="Bolien ya caption likhein..."
                 android:padding="10dp"
                 android:text="aah ka din mere liye bahut jada acch h"
                 android:textColor="#FFFFFF"
                 android:textColorHint="#AAAAAA"
                 android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btnVoiceToText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="Mic" />
 
             <Button
                 android:id="@+id/btnApplyCaption"
@@ -65,7 +72,32 @@
                 android:text="Emoji: On" />
         </LinearLayout>
 
-        <!-- Line-wise Main Menu (Each option on its own clean line) -->
+        <!-- Voice Language Selector (Hinglish/Hindi <-> English) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnVoiceLang"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Voice: HI/Hinglish" />
+
+            <TextView
+                android:id="@+id/tvVoiceHint"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="Mic dabakar Hindi/Hinglish ya English bolien"
+                android:textColor="#CCCCCC"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Line-wise Main Menu -->
         <LinearLayout
             android:id="@+id/mainMenuList"
             android:layout_width="match_parent"
