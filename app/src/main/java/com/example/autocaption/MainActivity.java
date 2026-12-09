@@ -55,10 +55,22 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvTime;
     private View editorPanel;
     private View bottomBar;
+
+    private View panelHighlight;
+    private View panelColour;
+    private View panelFont;
+    private View panelAnimation;
+
+    private Button btnMenuAnim;
+    private Button btnMenuColour;
+    private Button btnMenuFont;
+    private Button btnMenuHighlight;
+
     private EditText etCaptionInput;
     private Button btnApplyCaption;
     private Button btnBold;
     private Button btnHighlight;
+    private Button btnClearStyle;
     private Button btnEmoji;
     private Button btnPickVideo;
     private Button btnPlayPause;
@@ -69,6 +81,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean isEmojiOn = true;
     private String baseCaptionText = "aah ka din mere liye bahut jada acch h";
     private String currentAnim = "NONE";
+    private Typeface currentFont = Typeface.DEFAULT;
     private final List<SpanRule> spanRules = new ArrayList<>();
     private ValueAnimator wipeAnimator;
 
@@ -111,16 +124,31 @@ public class MainActivity extends AppCompatActivity {
         tvTime = findViewById(R.id.tvTime);
         editorPanel = findViewById(R.id.editorPanel);
         bottomBar = findViewById(R.id.bottomBar);
+
+        panelHighlight = findViewById(R.id.panelHighlight);
+        panelColour = findViewById(R.id.panelColour);
+        panelFont = findViewById(R.id.panelFont);
+        panelAnimation = findViewById(R.id.panelAnimation);
+
+        btnMenuAnim = findViewById(R.id.btnMenuAnim);
+        btnMenuColour = findViewById(R.id.btnMenuColour);
+        btnMenuFont = findViewById(R.id.btnMenuFont);
+        btnMenuHighlight = findViewById(R.id.btnMenuHighlight);
+
         etCaptionInput = findViewById(R.id.etCaptionInput);
         btnApplyCaption = findViewById(R.id.btnApplyCaption);
         btnBold = findViewById(R.id.btnBold);
         btnHighlight = findViewById(R.id.btnHighlight);
+        btnClearStyle = findViewById(R.id.btnClearStyle);
         btnEmoji = findViewById(R.id.btnEmoji);
         btnPickVideo = findViewById(R.id.btnPickVideo);
         btnPlayPause = findViewById(R.id.btnPlayPause);
 
+        tvCaption.setTypeface(currentFont);
         bringControlsToFront();
         renderSpannedCaption();
+
+        setupMainMenuButtons();
 
         btnApplyCaption.setOnClickListener(v -> {
             String entered = etCaptionInput.getText().toString();
@@ -134,6 +162,11 @@ public class MainActivity extends AppCompatActivity {
 
         btnBold.setOnClickListener(v -> applyStyleToSelection(true, false, null));
         btnHighlight.setOnClickListener(v -> applyStyleToSelection(false, true, null));
+        btnClearStyle.setOnClickListener(v -> {
+            spanRules.clear();
+            renderSpannedCaption();
+            bringControlsToFront();
+        });
 
         btnEmoji.setOnClickListener(v -> {
             isEmojiOn = !isEmojiOn;
@@ -143,6 +176,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         setupColorButtons();
+        setupFontButtons();
         setupAnimationButtons();
 
         btnPickVideo.setOnClickListener(v -> pickVideoLauncher.launch("video/*"));
@@ -162,6 +196,28 @@ public class MainActivity extends AppCompatActivity {
         handler.post(timeUpdater);
     }
 
+    private void setupMainMenuButtons() {
+        btnMenuAnim.setOnClickListener(v -> toggleSubPanel(panelAnimation));
+        btnMenuColour.setOnClickListener(v -> toggleSubPanel(panelColour));
+        btnMenuFont.setOnClickListener(v -> toggleSubPanel(panelFont));
+        btnMenuHighlight.setOnClickListener(v -> toggleSubPanel(panelHighlight));
+    }
+
+    private void toggleSubPanel(View targetPanel) {
+        if (targetPanel == null) return;
+        boolean willShow = targetPanel.getVisibility() != View.VISIBLE;
+
+        if (panelAnimation != null) panelAnimation.setVisibility(View.GONE);
+        if (panelColour != null) panelColour.setVisibility(View.GONE);
+        if (panelFont != null) panelFont.setVisibility(View.GONE);
+        if (panelHighlight != null) panelHighlight.setVisibility(View.GONE);
+
+        if (willShow) {
+            targetPanel.setVisibility(View.VISIBLE);
+        }
+        bringControlsToFront();
+    }
+
     private void setupColorButtons() {
         bindColor(R.id.btnColorYellow, Color.parseColor("#FFFF00"));
         bindColor(R.id.btnColorCyan, Color.parseColor("#00FFFF"));
@@ -178,6 +234,25 @@ public class MainActivity extends AppCompatActivity {
         Button btn = findViewById(buttonId);
         if (btn != null) {
             btn.setOnClickListener(v -> applyStyleToSelection(false, false, color));
+        }
+    }
+
+    private void setupFontButtons() {
+        bindFont(R.id.btnFontDefault, Typeface.DEFAULT);
+        bindFont(R.id.btnFontSans, Typeface.SANS_SERIF);
+        bindFont(R.id.btnFontSerif, Typeface.SERIF);
+        bindFont(R.id.btnFontMono, Typeface.MONOSPACE);
+    }
+
+    private void bindFont(int buttonId, Typeface typeface) {
+        Button btn = findViewById(buttonId);
+        if (btn != null) {
+            btn.setOnClickListener(v -> {
+                currentFont = typeface;
+                tvCaption.setTypeface(currentFont);
+                renderSpannedCaption();
+                bringControlsToFront();
+            });
         }
     }
 
