@@ -2,6 +2,8 @@ package com.example.autocaption;
 
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
+import android.animation.RectEvaluator;
+import android.animation.ValueAnimator;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
@@ -68,6 +70,7 @@ public class MainActivity extends AppCompatActivity {
     private String baseCaptionText = "aah ka din mere liye bahut jada acch h";
     private String currentAnim = "NONE";
     private final List<SpanRule> spanRules = new ArrayList<>();
+    private ValueAnimator wipeAnimator;
 
     private final long captionStartMs = 0L;
     private final long captionEndMs = 30000L;
@@ -250,6 +253,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void playSelectedAnimation() {
+        if (wipeAnimator != null) {
+            wipeAnimator.cancel();
+            wipeAnimator = null;
+        }
         tvCaption.clearAnimation();
         tvCaption.setClipBounds(null);
         tvCaption.setAlpha(1f);
@@ -284,14 +291,14 @@ public class MainActivity extends AppCompatActivity {
                     int width = tvCaption.getWidth();
                     int height = tvCaption.getHeight();
                     if (width > 0 && height > 0) {
-                        tvCaption.setClipBounds(new Rect(0, 0, 0, height));
-                        ObjectAnimator wipeAnim = ObjectAnimator.ofInt(
-                                tvCaption, "clipBounds",
-                                new Rect(0, 0, 0, height),
-                                new Rect(0, 0, width, height)
-                        );
-                        wipeAnim.setDuration(550);
-                        wipeAnim.start();
+                        Rect startRect = new Rect(0, 0, 0, height);
+                        Rect endRect = new Rect(0, 0, width, height);
+                        tvCaption.setClipBounds(startRect);
+                        wipeAnimator = ValueAnimator.ofObject(new RectEvaluator(), startRect, endRect);
+                        wipeAnimator.setDuration(550);
+                        wipeAnimator.addUpdateListener(anim ->
+                                tvCaption.setClipBounds((Rect) anim.getAnimatedValue()));
+                        wipeAnimator.start();
                     }
                 });
                 break;
@@ -414,6 +421,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (wipeAnimator != null) {
+            wipeAnimator.cancel();
+        }
         handler.removeCallbacks(timeUpdater);
     }
 }
