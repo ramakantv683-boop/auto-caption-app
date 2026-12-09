@@ -1,13 +1,23 @@
 package com.example.autocaption;
 
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.BounceInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -17,7 +27,26 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class MainActivity extends AppCompatActivity {
+
+    private static class SpanRule {
+        int start;
+        int end;
+        boolean bold;
+        boolean bg;
+        Integer textColor;
+
+        SpanRule(int start, int end, boolean bold, boolean bg, Integer textColor) {
+            this.start = start;
+            this.end = end;
+            this.bold = bold;
+            this.bg = bg;
+            this.textColor = textColor;
+        }
+    }
 
     private VideoView videoView;
     private TextView tvCaption;
@@ -35,12 +64,11 @@ public class MainActivity extends AppCompatActivity {
     private float dX = 0f;
     private float dY = 0f;
 
-    private boolean isBold = true;
-    private boolean isHighlighted = true;
     private boolean isEmojiOn = true;
-    private String baseCaptionText = "Aaj ka din best hai";
+    private String baseCaptionText = "aah ka din mere liye bahut jada acch h";
+    private String currentAnim = "NONE";
+    private final List<SpanRule> spanRules = new ArrayList<>();
 
-    // 0 sec se 30 sec tak caption dikhega
     private final long captionStartMs = 0L;
     private final long captionEndMs = 30000L;
 
@@ -89,31 +117,30 @@ public class MainActivity extends AppCompatActivity {
         btnPlayPause = findViewById(R.id.btnPlayPause);
 
         bringControlsToFront();
-        applyCaptionStyle();
+        renderSpannedCaption();
 
         btnApplyCaption.setOnClickListener(v -> {
-            String entered = etCaptionInput.getText().toString().trim();
-            if (!entered.isEmpty()) {
+            String entered = etCaptionInput.getText().toString();
+            if (!entered.trim().isEmpty()) {
                 baseCaptionText = entered;
-                refreshCaptionText();
+                spanRules.clear();
+                renderSpannedCaption();
+                playSelectedAnimation();
             }
         });
 
-        btnBold.setOnClickListener(v -> {
-            isBold = !isBold;
-            applyCaptionStyle();
-        });
-
-        btnHighlight.setOnClickListener(v -> {
-            isHighlighted = !isHighlighted;
-            applyCaptionStyle();
-        });
+        btnBold.setOnClickListener(v -> applyStyleToSelection(true, false, null));
+        btnHighlight.setOnClickListener(v -> applyStyleToSelection(false, true, null));
 
         btnEmoji.setOnClickListener(v -> {
             isEmojiOn = !isEmojiOn;
             btnEmoji.setText(isEmojiOn ? "Emoji: On" : "Emoji: Off");
-            refreshCaptionText();
+            renderSpannedCaption();
+            playSelectedAnimation();
         });
+
+        setupColorButtons();
+        setupAnimationButtons();
 
         btnPickVideo.setOnClickListener(v -> pickVideoLauncher.launch("video/*"));
 
@@ -124,6 +151,7 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 videoView.start();
                 btnPlayPause.setText("Pause");
+                playSelectedAnimation();
             }
         });
 
@@ -131,26 +159,214 @@ public class MainActivity extends AppCompatActivity {
         handler.post(timeUpdater);
     }
 
-    private void refreshCaptionText() {
-        String finalText = isEmojiOn ? baseCaptionText + " 🔥" : baseCaptionText;
-        tvCaption.setText(finalText);
+    private void setupColorButtons() {
+        bindColor(R.id.btnColorYellow, Color.parseColor("#FFFF00"));
+        bindColor(R.id.btnColorCyan, Color.parseColor("#00FFFF"));
+        bindColor(R.id.btnColorOrange, Color.parseColor("#FF8800"));
+        bindColor(R.id.btnColorRed, Color.parseColor("#FF3B30"));
+        bindColor(R.id.btnColorGreen, Color.parseColor("#34C759"));
+        bindColor(R.id.btnColorPink, Color.parseColor("#FF2D87"));
+        bindColor(R.id.btnColorBlue, Color.parseColor("#3898FF"));
+        bindColor(R.id.btnColorPurple, Color.parseColor("#BF5AF2"));
+        bindColor(R.id.btnColorWhite, Color.WHITE);
+    }
+
+    private void bindColor(int buttonId, int color) {
+        Button btn = findViewById(buttonId);
+        if (btn != null) {
+            btn.setOnClickListener(v -> applyStyleToSelection(false, false, color));
+        }
+    }
+
+    private void setupAnimationButtons() {
+        bindAnim(R.id.btnAnimNone, "NONE");
+        bindAnim(R.id.btnAnimPop, "POP");
+        bindAnim(R.id.btnAnimSlideUp, "SLIDE_UP");
+        bindAnim(R.id.btnAnimSlideWipe, "SLIDE_WIPE");
+        bindAnim(R.id.btnAnimSlideLeft, "SLIDE_LEFT");
+        bindAnim(R.id.btnAnimSlideRight, "SLIDE_RIGHT");
+        bindAnim(R.id.btnAnimFade, "FADE");
+        bindAnim(R.id.btnAnimBounce, "BOUNCE");
+        bindAnim(R.id.btnAnimShake, "SHAKE");
+        bindAnim(R.id.btnAnimZoom, "ZOOM");
+        bindAnim(R.id.btnAnimPulse, "PULSE");
+    }
+
+    private void bindAnim(int buttonId, String animName) {
+        Button btn = findViewById(buttonId);
+        if (btn != null) {
+            btn.setOnClickListener(v -> {
+                currentAnim = animName;
+                playSelectedAnimation();
+            });
+        }
+    }
+
+    private void applyStyleToSelection(boolean bold, boolean bg, Integer color) {
+        int start = etCaptionInput.getSelectionStart();
+        int end = etCaptionInput.getSelectionEnd();
+        int maxLen = baseCaptionText.length();
+
+        if (start < 0 || end < 0 || start == end) {
+            start = 0;
+            end = maxLen;
+        } else {
+            if (start > end) {
+                int temp = start;
+                start = end;
+                end = temp;
+            }
+            start = Math.max(0, Math.min(start, maxLen));
+            end = Math.max(start, Math.min(end, maxLen));
+        }
+
+        spanRules.add(new SpanRule(start, end, bold, bg, color));
+        renderSpannedCaption();
         bringControlsToFront();
     }
 
-    private void applyCaptionStyle() {
-        tvCaption.setTypeface(null, isBold ? Typeface.BOLD : Typeface.NORMAL);
-        btnBold.setText(isBold ? "Bold: On" : "Bold: Off");
+    private void renderSpannedCaption() {
+        String suffix = isEmojiOn ? " 🔥" : "";
+        SpannableStringBuilder ssb = new SpannableStringBuilder(baseCaptionText + suffix);
+        int textLimit = baseCaptionText.length();
 
-        if (isHighlighted) {
-            tvCaption.setBackgroundColor(Color.parseColor("#DD000000"));
-            tvCaption.setTextColor(Color.parseColor("#FFFF00"));
-            btnHighlight.setText("Highlight: On");
-        } else {
-            tvCaption.setBackgroundColor(Color.TRANSPARENT);
-            tvCaption.setTextColor(Color.WHITE);
-            btnHighlight.setText("Highlight: Off");
+        for (SpanRule rule : spanRules) {
+            int s = Math.max(0, Math.min(rule.start, textLimit));
+            int e = Math.max(s, Math.min(rule.end, textLimit));
+            if (s < e) {
+                if (rule.bold) {
+                    ssb.setSpan(new StyleSpan(Typeface.BOLD), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                if (rule.bg) {
+                    ssb.setSpan(new BackgroundColorSpan(Color.parseColor("#DD000000")), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                if (rule.textColor != null) {
+                    ssb.setSpan(new ForegroundColorSpan(rule.textColor), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+            }
         }
-        bringControlsToFront();
+
+        tvCaption.setText(ssb);
+    }
+
+    private void playSelectedAnimation() {
+        tvCaption.clearAnimation();
+        tvCaption.setClipBounds(null);
+        tvCaption.setAlpha(1f);
+        tvCaption.setScaleX(1f);
+        tvCaption.setScaleY(1f);
+        tvCaption.setTranslationX(0f);
+
+        switch (currentAnim) {
+            case "POP":
+                tvCaption.setScaleX(0.3f);
+                tvCaption.setScaleY(0.3f);
+                tvCaption.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setInterpolator(new OvershootInterpolator())
+                        .setDuration(400)
+                        .start();
+                break;
+
+            case "SLIDE_UP":
+                tvCaption.setTranslationY(80f);
+                tvCaption.setAlpha(0f);
+                tvCaption.animate()
+                        .translationY(0f)
+                        .alpha(1f)
+                        .setDuration(420)
+                        .start();
+                break;
+
+            case "SLIDE_WIPE":
+                tvCaption.post(() -> {
+                    int width = tvCaption.getWidth();
+                    int height = tvCaption.getHeight();
+                    if (width > 0 && height > 0) {
+                        tvCaption.setClipBounds(new Rect(0, 0, 0, height));
+                        ObjectAnimator wipeAnim = ObjectAnimator.ofInt(
+                                tvCaption, "clipBounds",
+                                new Rect(0, 0, 0, height),
+                                new Rect(0, 0, width, height)
+                        );
+                        wipeAnim.setDuration(550);
+                        wipeAnim.start();
+                    }
+                });
+                break;
+
+            case "SLIDE_LEFT":
+                tvCaption.setTranslationX(160f);
+                tvCaption.setAlpha(0f);
+                tvCaption.animate()
+                        .translationX(0f)
+                        .alpha(1f)
+                        .setDuration(420)
+                        .start();
+                break;
+
+            case "SLIDE_RIGHT":
+                tvCaption.setTranslationX(-160f);
+                tvCaption.setAlpha(0f);
+                tvCaption.animate()
+                        .translationX(0f)
+                        .alpha(1f)
+                        .setDuration(420)
+                        .start();
+                break;
+
+            case "FADE":
+                tvCaption.setAlpha(0f);
+                tvCaption.animate()
+                        .alpha(1f)
+                        .setDuration(600)
+                        .start();
+                break;
+
+            case "BOUNCE":
+                tvCaption.setTranslationY(-100f);
+                tvCaption.animate()
+                        .translationY(0f)
+                        .setInterpolator(new BounceInterpolator())
+                        .setDuration(650)
+                        .start();
+                break;
+
+            case "SHAKE":
+                ObjectAnimator s1 = ObjectAnimator.ofFloat(tvCaption, "translationX", 0f, -18f, 18f, -12f, 12f, -6f, 6f, 0f);
+                s1.setDuration(480);
+                s1.start();
+                break;
+
+            case "ZOOM":
+                tvCaption.setScaleX(1.6f);
+                tvCaption.setScaleY(1.6f);
+                tvCaption.setAlpha(0f);
+                tvCaption.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .alpha(1f)
+                        .setDuration(450)
+                        .start();
+                break;
+
+            case "PULSE":
+                ObjectAnimator px = ObjectAnimator.ofFloat(tvCaption, "scaleX", 1f, 1.15f, 1f);
+                ObjectAnimator py = ObjectAnimator.ofFloat(tvCaption, "scaleY", 1f, 1.15f, 1f);
+                px.setRepeatCount(1);
+                py.setRepeatCount(1);
+                AnimatorSet set = new AnimatorSet();
+                set.playTogether(px, py);
+                set.setDuration(350);
+                set.start();
+                break;
+
+            case "NONE":
+            default:
+                tvCaption.setTranslationY(0f);
+                break;
+        }
     }
 
     private void bringControlsToFront() {
