@@ -72,7 +72,7 @@
                 android:text="Emoji: On" />
         </LinearLayout>
 
-        <!-- Voice Language Selector (Hinglish/Hindi <-> English) -->
+        <!-- Language Selector + Auto Caption Button -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -84,18 +84,25 @@
                 android:id="@+id/btnVoiceLang"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Voice: HI/Hinglish" />
+                android:text="Lang: HI/Hinglish" />
 
-            <TextView
-                android:id="@+id/tvVoiceHint"
+            <Button
+                android:id="@+id/btnAutoCaption"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:text="Mic dabakar Hindi/Hinglish ya English bolien"
-                android:textColor="#CCCCCC"
-                android:textSize="12sp" />
+                android:text="Auto Caption" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvVoiceHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Selected language mein auto caption / voice text generate karein"
+            android:textColor="#CCCCCC"
+            android:textSize="12sp" />
 
         <!-- Line-wise Main Menu -->
         <LinearLayout
