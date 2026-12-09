@@ -15,18 +15,87 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="#AA000000"
-        android:padding="12dp"
+        android:background="#DD000000"
+        android:padding="14dp"
         android:text="Aaj ka din best hai 🔥"
-        android:textColor="#FFFFFF"
+        android:textColor="#FFFF00"
         android:textSize="22sp"
         android:textStyle="bold" />
 
     <LinearLayout
+        android:id="@+id/editorPanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="#CC111111"
+        android:layout_marginBottom="72dp"
+        android:background="#EE181818"
+        android:orientation="vertical"
+        android:padding="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etCaptionInput"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="#2A2A2A"
+                android:hint="Caption likhein..."
+                android:padding="10dp"
+                android:text="Aaj ka din best hai"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#AAAAAA"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btnApplyCaption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Set" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnBold"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Bold" />
+
+            <Button
+                android:id="@+id/btnHighlight"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="Highlight" />
+
+            <Button
+                android:id="@+id/btnEmoji"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="Emoji: On" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/bottomBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#EE111111"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:padding="12dp">
