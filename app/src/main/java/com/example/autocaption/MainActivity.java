@@ -8,11 +8,14 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextWatcher;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
@@ -23,36 +26,32 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.widget.VideoView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static class SpanRule {
-        int start;
-        int end;
+    private static class CharStyle {
         boolean bold;
         boolean bg;
-        Integer textColor;
-
-        SpanRule(int start, int end, boolean bold, boolean bg, Integer textColor) {
-            this.start = start;
-            this.end = end;
-            this.bold = bold;
-            this.bg = bg;
-            this.textColor = textColor;
-        }
+        Integer color;
     }
 
     private VideoView videoView;
     private TextView tvCaption;
     private TextView tvTime;
+    private TextView tvSelectionStatus;
     private View editorPanel;
     private View bottomBar;
 
@@ -68,10 +67,14 @@ public class MainActivity extends AppCompatActivity {
 
     private EditText etCaptionInput;
     private Button btnApplyCaption;
+    private Button btnSelectWord;
+    private Button btnSelectAll;
+    private Button btnClearSel;
     private Button btnBold;
     private Button btnHighlight;
     private Button btnClearStyle;
     private Button btnEmoji;
+    private Button btnAddFont;
     private Button btnPickVideo;
     private Button btnPlayPause;
 
@@ -82,7 +85,7 @@ public class MainActivity extends AppCompatActivity {
     private String baseCaptionText = "aah ka din mere liye bahut jada acch h";
     private String currentAnim = "NONE";
     private Typeface currentFont = Typeface.DEFAULT;
-    private final List<SpanRule> spanRules = new ArrayList<>();
+    private final List<CharStyle> charStyles = new ArrayList<>();
     private ValueAnimator wipeAnimator;
 
     private final long captionStartMs = 0L;
@@ -114,6 +117,13 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
 
+    private final ActivityResultLauncher<String[]> pickFontLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri != null) {
+                    loadCustomFontFromUri(uri);
+                }
+            });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -122,6 +132,7 @@ public class MainActivity extends AppCompatActivity {
         videoView = findViewById(R.id.videoView);
         tvCaption = findViewById(R.id.tvCaption);
         tvTime = findViewById(R.id.tvTime);
+        tvSelectionStatus = findViewById(R.id.tvSelectionStatus);
         editorPanel = findViewById(R.id.editorPanel);
         bottomBar = findViewById(R.id.bottomBar);
 
@@ -137,36 +148,56 @@ public class MainActivity extends AppCompatActivity {
 
         etCaptionInput = findViewById(R.id.etCaptionInput);
         btnApplyCaption = findViewById(R.id.btnApplyCaption);
+        btnSelectWord = findViewById(R.id.btnSelectWord);
+        btnSelectAll = findViewById(R.id.btnSelectAll);
+        btnClearSel = findViewById(R.id.btnClearSel);
         btnBold = findViewById(R.id.btnBold);
         btnHighlight = findViewById(R.id.btnHighlight);
         btnClearStyle = findViewById(R.id.btnClearStyle);
         btnEmoji = findViewById(R.id.btnEmoji);
+        btnAddFont = findViewById(R.id.btnAddFont);
         btnPickVideo = findViewById(R.id.btnPickVideo);
         btnPlayPause = findViewById(R.id.btnPlayPause);
 
+        baseCaptionText = etCaptionInput.getText().toString();
+        syncCharStylesLength(baseCaptionText.length());
         tvCaption.setTypeface(currentFont);
         bringControlsToFront();
         renderSpannedCaption();
+        updateSelectionStatus();
 
         setupMainMenuButtons();
+        setupSelectionButtons();
+
+        etCaptionInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                baseCaptionText = s.toString();
+                syncCharStylesLength(baseCaptionText.length());
+                renderSpannedCaption();
+                updateSelectionStatus();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {}
+        });
 
         btnApplyCaption.setOnClickListener(v -> {
             String entered = etCaptionInput.getText().toString();
             if (!entered.trim().isEmpty()) {
                 baseCaptionText = entered;
-                spanRules.clear();
+                syncCharStylesLength(baseCaptionText.length());
                 renderSpannedCaption();
                 playSelectedAnimation();
             }
         });
 
-        btnBold.setOnClickListener(v -> applyStyleToSelection(true, false, null));
-        btnHighlight.setOnClickListener(v -> applyStyleToSelection(false, true, null));
-        btnClearStyle.setOnClickListener(v -> {
-            spanRules.clear();
-            renderSpannedCaption();
-            bringControlsToFront();
-        });
+        btnBold.setOnClickListener(v -> toggleBoldOnSelection());
+        btnHighlight.setOnClickListener(v -> toggleHighlightOnSelection());
+        btnClearStyle.setOnClickListener(v -> resetStylesOnSelection());
 
         btnEmoji.setOnClickListener(v -> {
             isEmojiOn = !isEmojiOn;
@@ -174,6 +205,9 @@ public class MainActivity extends AppCompatActivity {
             renderSpannedCaption();
             playSelectedAnimation();
         });
+
+        btnAddFont.setOnClickListener(v ->
+                pickFontLauncher.launch(new String[]{"font/*", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream", "*/*"}));
 
         setupColorButtons();
         setupFontButtons();
@@ -196,25 +230,169 @@ public class MainActivity extends AppCompatActivity {
         handler.post(timeUpdater);
     }
 
+    private void syncCharStylesLength(int targetLen) {
+        while (charStyles.size() < targetLen) {
+            charStyles.add(new CharStyle());
+        }
+        while (charStyles.size() > targetLen) {
+            charStyles.remove(charStyles.size() - 1);
+        }
+    }
+
     private void setupMainMenuButtons() {
-        btnMenuAnim.setOnClickListener(v -> toggleSubPanel(panelAnimation));
+        btnMenuHighlight.setOnClickListener(v -> toggleSubPanel(panelHighlight));
         btnMenuColour.setOnClickListener(v -> toggleSubPanel(panelColour));
         btnMenuFont.setOnClickListener(v -> toggleSubPanel(panelFont));
-        btnMenuHighlight.setOnClickListener(v -> toggleSubPanel(panelHighlight));
+        btnMenuAnim.setOnClickListener(v -> toggleSubPanel(panelAnimation));
     }
 
     private void toggleSubPanel(View targetPanel) {
         if (targetPanel == null) return;
         boolean willShow = targetPanel.getVisibility() != View.VISIBLE;
 
-        if (panelAnimation != null) panelAnimation.setVisibility(View.GONE);
+        if (panelHighlight != null) panelHighlight.setVisibility(View.GONE);
         if (panelColour != null) panelColour.setVisibility(View.GONE);
         if (panelFont != null) panelFont.setVisibility(View.GONE);
-        if (panelHighlight != null) panelHighlight.setVisibility(View.GONE);
+        if (panelAnimation != null) panelAnimation.setVisibility(View.GONE);
 
         if (willShow) {
             targetPanel.setVisibility(View.VISIBLE);
+            updateSelectionStatus();
         }
+        bringControlsToFront();
+    }
+
+    private void setupSelectionButtons() {
+        btnSelectWord.setOnClickListener(v -> {
+            String text = etCaptionInput.getText().toString();
+            if (text.isEmpty()) return;
+
+            int cursor = Math.max(0, Math.min(etCaptionInput.getSelectionStart(), text.length()));
+            int start = cursor;
+            int end = cursor;
+
+            while (start > 0 && !Character.isWhitespace(text.charAt(start - 1))) {
+                start--;
+            }
+            while (end < text.length() && !Character.isWhitespace(text.charAt(end))) {
+                end++;
+            }
+
+            if (start == end) {
+                start = 0;
+                end = Math.min(text.length(), text.indexOf(' ') > 0 ? text.indexOf(' ') : text.length());
+            }
+
+            etCaptionInput.requestFocus();
+            etCaptionInput.setSelection(start, end);
+            updateSelectionStatus();
+        });
+
+        btnSelectAll.setOnClickListener(v -> {
+            String text = etCaptionInput.getText().toString();
+            if (!text.isEmpty()) {
+                etCaptionInput.requestFocus();
+                etCaptionInput.setSelection(0, text.length());
+                updateSelectionStatus();
+            }
+        });
+
+        btnClearSel.setOnClickListener(v -> {
+            int pos = Math.max(0, etCaptionInput.getSelectionEnd());
+            etCaptionInput.setSelection(Math.min(pos, etCaptionInput.getText().length()));
+            updateSelectionStatus();
+        });
+    }
+
+    private void updateSelectionStatus() {
+        if (tvSelectionStatus == null) return;
+        int start = etCaptionInput.getSelectionStart();
+        int end = etCaptionInput.getSelectionEnd();
+        if (start > end) {
+            int t = start;
+            start = end;
+            end = t;
+        }
+        if (start >= 0 && end > start && end <= baseCaptionText.length()) {
+            String selected = baseCaptionText.substring(start, end);
+            tvSelectionStatus.setText("Selected: \"" + selected + "\" (" + start + "-" + end + ")");
+        } else {
+            tvSelectionStatus.setText("Selected: Kuch select nahi (Poora text)");
+        }
+    }
+
+    private int[] getTargetRange() {
+        int start = etCaptionInput.getSelectionStart();
+        int end = etCaptionInput.getSelectionEnd();
+        int len = baseCaptionText.length();
+
+        if (start < 0 || end < 0 || start == end) {
+            return new int[]{0, len};
+        }
+        if (start > end) {
+            int t = start;
+            start = end;
+            end = t;
+        }
+        start = Math.max(0, Math.min(start, len));
+        end = Math.max(start, Math.min(end, len));
+        return new int[]{start, end};
+    }
+
+    private void toggleBoldOnSelection() {
+        syncCharStylesLength(baseCaptionText.length());
+        int[] range = getTargetRange();
+        boolean anyNotBold = false;
+        for (int i = range[0]; i < range[1]; i++) {
+            if (!charStyles.get(i).bold) {
+                anyNotBold = true;
+                break;
+            }
+        }
+        for (int i = range[0]; i < range[1]; i++) {
+            charStyles.get(i).bold = anyNotBold;
+        }
+        renderSpannedCaption();
+        bringControlsToFront();
+    }
+
+    private void toggleHighlightOnSelection() {
+        syncCharStylesLength(baseCaptionText.length());
+        int[] range = getTargetRange();
+        boolean anyNotBg = false;
+        for (int i = range[0]; i < range[1]; i++) {
+            if (!charStyles.get(i).bg) {
+                anyNotBg = true;
+                break;
+            }
+        }
+        for (int i = range[0]; i < range[1]; i++) {
+            charStyles.get(i).bg = anyNotBg;
+        }
+        renderSpannedCaption();
+        bringControlsToFront();
+    }
+
+    private void applyColorOnSelection(int color) {
+        syncCharStylesLength(baseCaptionText.length());
+        int[] range = getTargetRange();
+        for (int i = range[0]; i < range[1]; i++) {
+            charStyles.get(i).color = color;
+        }
+        renderSpannedCaption();
+        bringControlsToFront();
+    }
+
+    private void resetStylesOnSelection() {
+        syncCharStylesLength(baseCaptionText.length());
+        int[] range = getTargetRange();
+        for (int i = range[0]; i < range[1]; i++) {
+            CharStyle cs = charStyles.get(i);
+            cs.bold = false;
+            cs.bg = false;
+            cs.color = null;
+        }
+        renderSpannedCaption();
         bringControlsToFront();
     }
 
@@ -233,15 +411,39 @@ public class MainActivity extends AppCompatActivity {
     private void bindColor(int buttonId, int color) {
         Button btn = findViewById(buttonId);
         if (btn != null) {
-            btn.setOnClickListener(v -> applyStyleToSelection(false, false, color));
+            btn.setOnClickListener(v -> applyColorOnSelection(color));
         }
     }
 
     private void setupFontButtons() {
         bindFont(R.id.btnFontDefault, Typeface.DEFAULT);
+        bindFont(R.id.btnFontBoldStyle, Typeface.defaultFromStyle(Typeface.BOLD));
+        bindFont(R.id.btnFontItalic, Typeface.defaultFromStyle(Typeface.ITALIC));
+        bindFont(R.id.btnFontBoldItalic, Typeface.defaultFromStyle(Typeface.BOLD_ITALIC));
         bindFont(R.id.btnFontSans, Typeface.SANS_SERIF);
         bindFont(R.id.btnFontSerif, Typeface.SERIF);
+        bindFont(R.id.btnFontSerifBold, Typeface.create(Typeface.SERIF, Typeface.BOLD));
+        bindFont(R.id.btnFontSerifItalic, Typeface.create(Typeface.SERIF, Typeface.ITALIC));
         bindFont(R.id.btnFontMono, Typeface.MONOSPACE);
+        bindFont(R.id.btnFontMonoBold, Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            bindFont(R.id.btnFontCondensed, Typeface.create("sans-serif-condensed", Typeface.NORMAL));
+            bindFont(R.id.btnFontCondensedBold, Typeface.create("sans-serif-condensed", Typeface.BOLD));
+            bindFont(R.id.btnFontLight, Typeface.create("sans-serif-light", Typeface.NORMAL));
+            bindFont(R.id.btnFontMedium, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            bindFont(R.id.btnFontBlack, Typeface.create("sans-serif-black", Typeface.NORMAL));
+            bindFont(R.id.btnFontCasual, Typeface.create("casual", Typeface.NORMAL));
+            bindFont(R.id.btnFontCursive, Typeface.create("cursive", Typeface.NORMAL));
+        } else {
+            bindFont(R.id.btnFontCondensed, Typeface.SANS_SERIF);
+            bindFont(R.id.btnFontCondensedBold, Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            bindFont(R.id.btnFontLight, Typeface.SANS_SERIF);
+            bindFont(R.id.btnFontMedium, Typeface.SANS_SERIF);
+            bindFont(R.id.btnFontBlack, Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            bindFont(R.id.btnFontCasual, Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC));
+            bindFont(R.id.btnFontCursive, Typeface.create(Typeface.SERIF, Typeface.ITALIC));
+        }
     }
 
     private void bindFont(int buttonId, Typeface typeface) {
@@ -253,6 +455,34 @@ public class MainActivity extends AppCompatActivity {
                 renderSpannedCaption();
                 bringControlsToFront();
             });
+        }
+    }
+
+    private void loadCustomFontFromUri(Uri uri) {
+        try {
+            File outFile = new File(getCacheDir(), "custom_font_" + System.currentTimeMillis() + ".ttf");
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 OutputStream out = new FileOutputStream(outFile)) {
+                if (in == null) {
+                    Toast.makeText(this, "Font file padh nahi payi", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                byte[] buf = new byte[4096];
+                int len;
+                while ((len = in.read(buf)) > 0) {
+                    out.write(buf, 0, len);
+                }
+            }
+            Typeface loaded = Typeface.createFromFile(outFile);
+            if (loaded != null) {
+                currentFont = loaded;
+                tvCaption.setTypeface(currentFont);
+                renderSpannedCaption();
+                bringControlsToFront();
+                Toast.makeText(this, "Custom font apply ho gaya!", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Valid .ttf / .otf font chunein", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -280,47 +510,21 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void applyStyleToSelection(boolean bold, boolean bg, Integer color) {
-        int start = etCaptionInput.getSelectionStart();
-        int end = etCaptionInput.getSelectionEnd();
-        int maxLen = baseCaptionText.length();
-
-        if (start < 0 || end < 0 || start == end) {
-            start = 0;
-            end = maxLen;
-        } else {
-            if (start > end) {
-                int temp = start;
-                start = end;
-                end = temp;
-            }
-            start = Math.max(0, Math.min(start, maxLen));
-            end = Math.max(start, Math.min(end, maxLen));
-        }
-
-        spanRules.add(new SpanRule(start, end, bold, bg, color));
-        renderSpannedCaption();
-        bringControlsToFront();
-    }
-
     private void renderSpannedCaption() {
+        syncCharStylesLength(baseCaptionText.length());
         String suffix = isEmojiOn ? " 🔥" : "";
         SpannableStringBuilder ssb = new SpannableStringBuilder(baseCaptionText + suffix);
-        int textLimit = baseCaptionText.length();
 
-        for (SpanRule rule : spanRules) {
-            int s = Math.max(0, Math.min(rule.start, textLimit));
-            int e = Math.max(s, Math.min(rule.end, textLimit));
-            if (s < e) {
-                if (rule.bold) {
-                    ssb.setSpan(new StyleSpan(Typeface.BOLD), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                }
-                if (rule.bg) {
-                    ssb.setSpan(new BackgroundColorSpan(Color.parseColor("#DD000000")), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                }
-                if (rule.textColor != null) {
-                    ssb.setSpan(new ForegroundColorSpan(rule.textColor), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                }
+        for (int i = 0; i < baseCaptionText.length(); i++) {
+            CharStyle cs = charStyles.get(i);
+            if (cs.bold) {
+                ssb.setSpan(new StyleSpan(Typeface.BOLD), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (cs.bg) {
+                ssb.setSpan(new BackgroundColorSpan(Color.parseColor("#DD000000")), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (cs.color != null) {
+                ssb.setSpan(new ForegroundColorSpan(cs.color), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
 
