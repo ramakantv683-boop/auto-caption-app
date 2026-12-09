@@ -30,7 +30,7 @@
         android:orientation="vertical"
         android:padding="10dp">
 
-        <!-- Text Box + Set -->
+        <!-- Text Input + Set + Emoji -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -54,92 +54,136 @@
                 android:id="@+id/btnApplyCaption"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:text="Set" />
+
+            <Button
+                android:id="@+id/btnEmoji"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="Emoji: On" />
         </LinearLayout>
 
-        <!-- Main Menu Bar -->
-        <HorizontalScrollView
+        <!-- Line-wise Main Menu (Each option on its own clean line) -->
+        <LinearLayout
+            android:id="@+id/mainMenuList"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:scrollbars="none">
+            android:orientation="vertical">
 
-            <LinearLayout
-                android:layout_width="wrap_content"
+            <Button
+                android:id="@+id/btnMenuHighlight"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:gravity="start|center_vertical"
+                android:text="1. Highlight, Bold &amp; Select" />
 
-                <Button
-                    android:id="@+id/btnMenuAnim"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Animation" />
+            <Button
+                android:id="@+id/btnMenuColour"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="start|center_vertical"
+                android:text="2. Colour" />
 
-                <Button
-                    android:id="@+id/btnMenuColour"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Colour" />
+            <Button
+                android:id="@+id/btnMenuFont"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="start|center_vertical"
+                android:text="3. Font (Styles + Add Font)" />
 
-                <Button
-                    android:id="@+id/btnMenuFont"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Font" />
+            <Button
+                android:id="@+id/btnMenuAnim"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="start|center_vertical"
+                android:text="4. Animation" />
+        </LinearLayout>
 
-                <Button
-                    android:id="@+id/btnMenuHighlight"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Highlight" />
-
-                <Button
-                    android:id="@+id/btnEmoji"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Emoji: On" />
-            </LinearLayout>
-        </HorizontalScrollView>
-
-        <!-- Sub-Menu: Highlight & Bold (Selected Text) -->
+        <!-- Sub-Panel 1: Select + Highlight + Bold -->
         <LinearLayout
             android:id="@+id/panelHighlight"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:visibility="gone">
 
-            <Button
-                android:id="@+id/btnBold"
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/tvSelectionStatus"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Bold Sel" />
+                android:paddingBottom="4dp"
+                android:text="Selected: Kuch select nahi (Poora text)"
+                android:textColor="#FFD60A"
+                android:textSize="13sp" />
 
-            <Button
-                android:id="@+id/btnHighlight"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:text="BG Sel" />
+                android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/btnClearStyle"
-                android:layout_width="0dp"
+                <Button
+                    android:id="@+id/btnSelectWord"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Sel Word" />
+
+                <Button
+                    android:id="@+id/btnSelectAll"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Sel All" />
+
+                <Button
+                    android:id="@+id/btnClearSel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Clear Sel" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:text="Reset" />
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnBold"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Bold" />
+
+                <Button
+                    android:id="@+id/btnHighlight"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Highlight BG" />
+
+                <Button
+                    android:id="@+id/btnClearStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Reset Style" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Sub-Menu: Colours -->
+        <!-- Sub-Panel 2: Colours -->
         <HorizontalScrollView
             android:id="@+id/panelColour"
             android:layout_width="match_parent"
@@ -217,7 +261,7 @@
             </LinearLayout>
         </HorizontalScrollView>
 
-        <!-- Sub-Menu: Fonts -->
+        <!-- Sub-Panel 3: Font Styles + Add Custom Font -->
         <HorizontalScrollView
             android:id="@+id/panelFont"
             android:layout_width="match_parent"
@@ -232,10 +276,38 @@
                 android:orientation="horizontal">
 
                 <Button
+                    android:id="@+id/btnAddFont"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="+ Add Font" />
+
+                <Button
                     android:id="@+id/btnFontDefault"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
                     android:text="Default" />
+
+                <Button
+                    android:id="@+id/btnFontBoldStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Bold Style" />
+
+                <Button
+                    android:id="@+id/btnFontItalic"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Italic" />
+
+                <Button
+                    android:id="@+id/btnFontBoldItalic"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Bold Italic" />
 
                 <Button
                     android:id="@+id/btnFontSans"
@@ -252,15 +324,85 @@
                     android:text="Serif" />
 
                 <Button
+                    android:id="@+id/btnFontSerifBold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Serif Bold" />
+
+                <Button
+                    android:id="@+id/btnFontSerifItalic"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Serif Italic" />
+
+                <Button
                     android:id="@+id/btnFontMono"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:text="Monospace" />
+
+                <Button
+                    android:id="@+id/btnFontMonoBold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Mono Bold" />
+
+                <Button
+                    android:id="@+id/btnFontCondensed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Condensed" />
+
+                <Button
+                    android:id="@+id/btnFontCondensedBold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Cond Bold" />
+
+                <Button
+                    android:id="@+id/btnFontLight"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Light" />
+
+                <Button
+                    android:id="@+id/btnFontMedium"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Medium" />
+
+                <Button
+                    android:id="@+id/btnFontBlack"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Heavy Black" />
+
+                <Button
+                    android:id="@+id/btnFontCasual"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Casual" />
+
+                <Button
+                    android:id="@+id/btnFontCursive"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Cursive" />
             </LinearLayout>
         </HorizontalScrollView>
 
-        <!-- Sub-Menu: Animations -->
+        <!-- Sub-Panel 4: Animations -->
         <HorizontalScrollView
             android:id="@+id/panelAnimation"
             android:layout_width="match_parent"
