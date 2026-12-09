@@ -4,6 +4,7 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.RectEvaluator;
 import android.animation.ValueAnimator;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
@@ -12,6 +13,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.RecognizerIntent;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -52,6 +54,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvCaption;
     private TextView tvTime;
     private TextView tvSelectionStatus;
+    private TextView tvVoiceHint;
     private View editorPanel;
     private View bottomBar;
 
@@ -66,6 +69,9 @@ public class MainActivity extends AppCompatActivity {
     private Button btnMenuHighlight;
 
     private EditText etCaptionInput;
+    private Button btnVoiceToText;
+    private Button btnVoiceLang;
+    private Button btnAutoCaption;
     private Button btnApplyCaption;
     private Button btnSelectWord;
     private Button btnSelectAll;
@@ -82,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
     private float dY = 0f;
 
     private boolean isEmojiOn = true;
+    private boolean isEnglishVoice = false;
     private String baseCaptionText = "aah ka din mere liye bahut jada acch h";
     private String currentAnim = "NONE";
     private Typeface currentFont = Typeface.DEFAULT;
@@ -124,6 +131,28 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
 
+    private final ActivityResultLauncher<Intent> voiceInputLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    ArrayList<String> matches = result.getData()
+                            .getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                    if (matches != null && !matches.isEmpty()) {
+                        String spokenText = matches.get(0).trim();
+                        if (!spokenText.isEmpty()) {
+                            etCaptionInput.setText(spokenText);
+                            etCaptionInput.setSelection(spokenText.length());
+                            baseCaptionText = spokenText;
+                            charStyles.clear();
+                            syncCharStylesLength(baseCaptionText.length());
+                            renderSpannedCaption();
+                            updateSelectionStatus();
+                            playSelectedAnimation();
+                            Toast.makeText(this, "Caption generate ho gaya!", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                }
+            });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -133,6 +162,7 @@ public class MainActivity extends AppCompatActivity {
         tvCaption = findViewById(R.id.tvCaption);
         tvTime = findViewById(R.id.tvTime);
         tvSelectionStatus = findViewById(R.id.tvSelectionStatus);
+        tvVoiceHint = findViewById(R.id.tvVoiceHint);
         editorPanel = findViewById(R.id.editorPanel);
         bottomBar = findViewById(R.id.bottomBar);
 
@@ -147,6 +177,9 @@ public class MainActivity extends AppCompatActivity {
         btnMenuHighlight = findViewById(R.id.btnMenuHighlight);
 
         etCaptionInput = findViewById(R.id.etCaptionInput);
+        btnVoiceToText = findViewById(R.id.btnVoiceToText);
+        btnVoiceLang = findViewById(R.id.btnVoiceLang);
+        btnAutoCaption = findViewById(R.id.btnAutoCaption);
         btnApplyCaption = findViewById(R.id.btnApplyCaption);
         btnSelectWord = findViewById(R.id.btnSelectWord);
         btnSelectAll = findViewById(R.id.btnSelectAll);
@@ -168,6 +201,30 @@ public class MainActivity extends AppCompatActivity {
 
         setupMainMenuButtons();
         setupSelectionButtons();
+
+        btnVoiceLang.setOnClickListener(v -> {
+            isEnglishVoice = !isEnglishVoice;
+            if (isEnglishVoice) {
+                btnVoiceLang.setText("Lang: English");
+                tvVoiceHint.setText("Auto Caption / Voice English mein chalega");
+            } else {
+                btnVoiceLang.setText("Lang: HI/Hinglish");
+                tvVoiceHint.setText("Auto Caption / Voice Hindi, Hinglish ya English mein chalega");
+            }
+        });
+
+        btnVoiceToText.setOnClickListener(v -> startSpeechRecognition("Bolien..."));
+        btnAutoCaption.setOnClickListener(v -> {
+            if (videoView != null && !videoView.isPlaying()) {
+                videoView.start();
+                btnPlayPause.setText("Pause");
+            }
+            startSpeechRecognition(
+                    isEnglishVoice
+                            ? "Auto Caption (English): Bolien..."
+                            : "Auto Caption (HI/Hinglish): Bolien..."
+            );
+        });
 
         etCaptionInput.addTextChangedListener(new TextWatcher() {
             @Override
@@ -228,6 +285,26 @@ public class MainActivity extends AppCompatActivity {
 
         setupDraggableCaption();
         handler.post(timeUpdater);
+    }
+
+    private void startSpeechRecognition(String promptText) {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        if (isEnglishVoice) {
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN");
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-IN");
+        } else {
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN");
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN");
+            intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false);
+        }
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, promptText);
+
+        try {
+            voiceInputLauncher.launch(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "Is phone par Speech Recognition service available nahi hai", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void syncCharStylesLength(int targetLen) {
