@@ -21,6 +21,7 @@ import android.text.TextWatcher;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
+import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.BounceInterpolator;
@@ -356,7 +357,7 @@ public class MainActivity extends AppCompatActivity {
                     i + 1, seg.startMs / 1000f, seg.endMs / 1000f, seg.text);
             row.setText(label);
             row.setTextColor(Color.WHITE);
-            row.setTextSize(12sp);
+            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             row.setBackgroundColor(Color.parseColor("#2A2A2A"));
             row.setPadding(8, 6, 8, 6);
 
