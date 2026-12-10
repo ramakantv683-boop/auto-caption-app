@@ -746,3 +746,13 @@
                     android:layout_width="68dp"
                     android:layout_height="wrap_content"
                     android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="6dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="Colour"
+                        android:src="@android:drawable/ic_menu_gallery" />
+
+                    <TextView
