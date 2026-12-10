@@ -27,6 +27,7 @@ import android.view.animation.BounceInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.VideoView;
@@ -55,23 +56,31 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvTime;
     private TextView tvSelectionStatus;
     private TextView tvVoiceHint;
+    private TextView tvIconLangLabel;
+    private TextView tvIconEmojiLabel;
+
     private View editorPanel;
     private View bottomBar;
-
+    private View panelCaptionInput;
     private View panelHighlight;
     private View panelColour;
     private View panelFont;
     private View panelAnimation;
 
-    private Button btnMenuAnim;
-    private Button btnMenuColour;
-    private Button btnMenuFont;
-    private Button btnMenuHighlight;
+    private View iconPickVideo;
+    private View iconCaptionText;
+    private View iconAutoCaption;
+    private View iconVoiceMic;
+    private View iconLang;
+    private View iconHighlight;
+    private View iconColour;
+    private View iconFont;
+    private View iconAnim;
+    private View iconEmoji;
+
+    private View activeDockIcon = null;
 
     private EditText etCaptionInput;
-    private Button btnVoiceToText;
-    private Button btnVoiceLang;
-    private Button btnAutoCaption;
     private Button btnApplyCaption;
     private Button btnSelectWord;
     private Button btnSelectAll;
@@ -79,10 +88,8 @@ public class MainActivity extends AppCompatActivity {
     private Button btnBold;
     private Button btnHighlight;
     private Button btnClearStyle;
-    private Button btnEmoji;
     private Button btnAddFont;
-    private Button btnPickVideo;
-    private Button btnPlayPause;
+    private ImageButton btnPlayPause;
 
     private float dX = 0f;
     private float dY = 0f;
@@ -163,23 +170,29 @@ public class MainActivity extends AppCompatActivity {
         tvTime = findViewById(R.id.tvTime);
         tvSelectionStatus = findViewById(R.id.tvSelectionStatus);
         tvVoiceHint = findViewById(R.id.tvVoiceHint);
+        tvIconLangLabel = findViewById(R.id.tvIconLangLabel);
+        tvIconEmojiLabel = findViewById(R.id.tvIconEmojiLabel);
+
         editorPanel = findViewById(R.id.editorPanel);
         bottomBar = findViewById(R.id.bottomBar);
-
+        panelCaptionInput = findViewById(R.id.panelCaptionInput);
         panelHighlight = findViewById(R.id.panelHighlight);
         panelColour = findViewById(R.id.panelColour);
         panelFont = findViewById(R.id.panelFont);
         panelAnimation = findViewById(R.id.panelAnimation);
 
-        btnMenuAnim = findViewById(R.id.btnMenuAnim);
-        btnMenuColour = findViewById(R.id.btnMenuColour);
-        btnMenuFont = findViewById(R.id.btnMenuFont);
-        btnMenuHighlight = findViewById(R.id.btnMenuHighlight);
+        iconPickVideo = findViewById(R.id.iconPickVideo);
+        iconCaptionText = findViewById(R.id.iconCaptionText);
+        iconAutoCaption = findViewById(R.id.iconAutoCaption);
+        iconVoiceMic = findViewById(R.id.iconVoiceMic);
+        iconLang = findViewById(R.id.iconLang);
+        iconHighlight = findViewById(R.id.iconHighlight);
+        iconColour = findViewById(R.id.iconColour);
+        iconFont = findViewById(R.id.iconFont);
+        iconAnim = findViewById(R.id.iconAnim);
+        iconEmoji = findViewById(R.id.iconEmoji);
 
         etCaptionInput = findViewById(R.id.etCaptionInput);
-        btnVoiceToText = findViewById(R.id.btnVoiceToText);
-        btnVoiceLang = findViewById(R.id.btnVoiceLang);
-        btnAutoCaption = findViewById(R.id.btnAutoCaption);
         btnApplyCaption = findViewById(R.id.btnApplyCaption);
         btnSelectWord = findViewById(R.id.btnSelectWord);
         btnSelectAll = findViewById(R.id.btnSelectAll);
@@ -187,9 +200,7 @@ public class MainActivity extends AppCompatActivity {
         btnBold = findViewById(R.id.btnBold);
         btnHighlight = findViewById(R.id.btnHighlight);
         btnClearStyle = findViewById(R.id.btnClearStyle);
-        btnEmoji = findViewById(R.id.btnEmoji);
         btnAddFont = findViewById(R.id.btnAddFont);
-        btnPickVideo = findViewById(R.id.btnPickVideo);
         btnPlayPause = findViewById(R.id.btnPlayPause);
 
         baseCaptionText = etCaptionInput.getText().toString();
@@ -199,39 +210,8 @@ public class MainActivity extends AppCompatActivity {
         renderSpannedCaption();
         updateSelectionStatus();
 
-        setupMainMenuButtons();
+        setupDockIcons();
         setupSelectionButtons();
-
-        if (btnVoiceLang != null) {
-            btnVoiceLang.setOnClickListener(v -> {
-                isEnglishVoice = !isEnglishVoice;
-                if (isEnglishVoice) {
-                    btnVoiceLang.setText("Lang: English");
-                    if (tvVoiceHint != null) tvVoiceHint.setText("Auto Caption / Voice English mein chalega");
-                } else {
-                    btnVoiceLang.setText("Lang: HI/Hinglish");
-                    if (tvVoiceHint != null) tvVoiceHint.setText("Auto Caption / Voice Hindi, Hinglish ya English mein chalega");
-                }
-            });
-        }
-
-        if (btnVoiceToText != null) {
-            btnVoiceToText.setOnClickListener(v -> startSpeechRecognition("Bolien..."));
-        }
-
-        if (btnAutoCaption != null) {
-            btnAutoCaption.setOnClickListener(v -> {
-                if (videoView != null && !videoView.isPlaying()) {
-                    videoView.start();
-                    btnPlayPause.setText("Pause");
-                }
-                startSpeechRecognition(
-                        isEnglishVoice
-                                ? "Auto Caption (English): Bolien..."
-                                : "Auto Caption (HI/Hinglish): Bolien..."
-                );
-            });
-        }
 
         etCaptionInput.addTextChangedListener(new TextWatcher() {
             @Override
@@ -263,13 +243,6 @@ public class MainActivity extends AppCompatActivity {
         btnHighlight.setOnClickListener(v -> toggleHighlightOnSelection());
         btnClearStyle.setOnClickListener(v -> resetStylesOnSelection());
 
-        btnEmoji.setOnClickListener(v -> {
-            isEmojiOn = !isEmojiOn;
-            btnEmoji.setText(isEmojiOn ? "Emoji: On" : "Emoji: Off");
-            renderSpannedCaption();
-            playSelectedAnimation();
-        });
-
         btnAddFont.setOnClickListener(v ->
                 pickFontLauncher.launch(new String[]{"font/*", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream", "*/*"}));
 
@@ -277,21 +250,103 @@ public class MainActivity extends AppCompatActivity {
         setupFontButtons();
         setupAnimationButtons();
 
-        btnPickVideo.setOnClickListener(v -> pickVideoLauncher.launch("video/*"));
-
         btnPlayPause.setOnClickListener(v -> {
             if (videoView.isPlaying()) {
                 videoView.pause();
-                btnPlayPause.setText("Play");
+                btnPlayPause.setImageResource(android.R.drawable.ic_media_play);
             } else {
                 videoView.start();
-                btnPlayPause.setText("Pause");
+                btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
                 playSelectedAnimation();
             }
         });
 
         setupDraggableCaption();
         handler.post(timeUpdater);
+    }
+
+    private void setupDockIcons() {
+        iconPickVideo.setOnClickListener(v -> {
+            highlightDockIcon(v);
+            pickVideoLauncher.launch("video/*");
+        });
+
+        iconCaptionText.setOnClickListener(v -> {
+            highlightDockIcon(v);
+            toggleSubPanel(panelCaptionInput);
+        });
+
+        iconAutoCaption.setOnClickListener(v -> {
+            highlightDockIcon(v);
+            if (videoView != null && !videoView.isPlaying()) {
+                videoView.start();
+                btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
+            }
+            startSpeechRecognition(
+                    isEnglishVoice
+                            ? "Auto Caption (English): Bolien..."
+                            : "Auto Caption (HI/Hinglish): Bolien..."
+            );
+        });
+
+        iconVoiceMic.setOnClickListener(v -> {
+            highlightDockIcon(v);
+            startSpeechRecognition("Bolien...");
+        });
+
+        iconLang.setOnClickListener(v -> {
+            highlightDockIcon(v);
+            isEnglishVoice = !isEnglishVoice;
+            if (isEnglishVoice) {
+                if (tvIconLangLabel != null) tvIconLangLabel.setText("EN");
+                if (tvVoiceHint != null) tvVoiceHint.setText("English");
+            } else {
+                if (tvIconLangLabel != null) tvIconLangLabel.setText("HI/EN");
+                if (tvVoiceHint != null) tvVoiceHint.setText("HI/Hinglish");
+            }
+        });
+
+        iconHighlight.setOnClickListener(v -> {
+            highlightDockIcon(v);
+            toggleSubPanel(panelHighlight);
+        });
+
+        iconColour.setOnClickListener(v -> {
+            highlightDockIcon(v);
+            toggleSubPanel(panelColour);
+        });
+
+        iconFont.setOnClickListener(v -> {
+            highlightDockIcon(v);
+            toggleSubPanel(panelFont);
+        });
+
+        iconAnim.setOnClickListener(v -> {
+            highlightDockIcon(v);
+            toggleSubPanel(panelAnimation);
+        });
+
+        iconEmoji.setOnClickListener(v -> {
+            highlightDockIcon(v);
+            isEmojiOn = !isEmojiOn;
+            if (tvIconEmojiLabel != null) {
+                tvIconEmojiLabel.setText(isEmojiOn ? "Emoji On" : "Emoji Off");
+            }
+            renderSpannedCaption();
+            playSelectedAnimation();
+        });
+    }
+
+    private void highlightDockIcon(View clicked) {
+        if (activeDockIcon != null) {
+            activeDockIcon.setBackgroundColor(Color.TRANSPARENT);
+            activeDockIcon.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
+        }
+        activeDockIcon = clicked;
+        if (activeDockIcon != null) {
+            activeDockIcon.setBackgroundColor(Color.parseColor("#2A2A2A"));
+            activeDockIcon.animate().scaleX(1.16f).scaleY(1.16f).setDuration(160).start();
+        }
     }
 
     private void startSpeechRecognition(String promptText) {
@@ -323,17 +378,11 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void setupMainMenuButtons() {
-        btnMenuHighlight.setOnClickListener(v -> toggleSubPanel(panelHighlight));
-        btnMenuColour.setOnClickListener(v -> toggleSubPanel(panelColour));
-        btnMenuFont.setOnClickListener(v -> toggleSubPanel(panelFont));
-        btnMenuAnim.setOnClickListener(v -> toggleSubPanel(panelAnimation));
-    }
-
     private void toggleSubPanel(View targetPanel) {
-        if (targetPanel == null) return;
+        if (targetPanel == null || editorPanel == null) return;
         boolean willShow = targetPanel.getVisibility() != View.VISIBLE;
 
+        if (panelCaptionInput != null) panelCaptionInput.setVisibility(View.GONE);
         if (panelHighlight != null) panelHighlight.setVisibility(View.GONE);
         if (panelColour != null) panelColour.setVisibility(View.GONE);
         if (panelFont != null) panelFont.setVisibility(View.GONE);
@@ -341,7 +390,10 @@ public class MainActivity extends AppCompatActivity {
 
         if (willShow) {
             targetPanel.setVisibility(View.VISIBLE);
+            editorPanel.setVisibility(View.VISIBLE);
             updateSelectionStatus();
+        } else {
+            editorPanel.setVisibility(View.GONE);
         }
         bringControlsToFront();
     }
@@ -755,7 +807,7 @@ public class MainActivity extends AppCompatActivity {
     private void loadVideo(Uri uri) {
         videoView.setVideoURI(uri);
         videoView.seekTo(100);
-        btnPlayPause.setText("Play");
+        btnPlayPause.setImageResource(android.R.drawable.ic_media_play);
         bringControlsToFront();
     }
 
