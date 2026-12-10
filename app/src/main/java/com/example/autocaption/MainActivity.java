@@ -81,6 +81,7 @@ public class MainActivity extends AppCompatActivity {
     private View activeDockIcon = null;
 
     private EditText etCaptionInput;
+    private EditText etStyleText;
     private Button btnApplyCaption;
     private Button btnSelectWord;
     private Button btnSelectAll;
@@ -96,6 +97,7 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean isEmojiOn = true;
     private boolean isEnglishVoice = false;
+    private boolean isSyncingText = false;
     private String baseCaptionText = "aah ka din mere liye bahut jada acch h";
     private String currentAnim = "NONE";
     private Typeface currentFont = Typeface.DEFAULT;
@@ -146,9 +148,7 @@ public class MainActivity extends AppCompatActivity {
                     if (matches != null && !matches.isEmpty()) {
                         String spokenText = matches.get(0).trim();
                         if (!spokenText.isEmpty()) {
-                            etCaptionInput.setText(spokenText);
-                            etCaptionInput.setSelection(spokenText.length());
-                            baseCaptionText = spokenText;
+                            setBothTextInputs(spokenText);
                             charStyles.clear();
                             syncCharStylesLength(baseCaptionText.length());
                             renderSpannedCaption();
@@ -193,6 +193,7 @@ public class MainActivity extends AppCompatActivity {
         iconEmoji = findViewById(R.id.iconEmoji);
 
         etCaptionInput = findViewById(R.id.etCaptionInput);
+        etStyleText = findViewById(R.id.etStyleText);
         btnApplyCaption = findViewById(R.id.btnApplyCaption);
         btnSelectWord = findViewById(R.id.btnSelectWord);
         btnSelectAll = findViewById(R.id.btnSelectAll);
@@ -204,6 +205,7 @@ public class MainActivity extends AppCompatActivity {
         btnPlayPause = findViewById(R.id.btnPlayPause);
 
         baseCaptionText = etCaptionInput.getText().toString();
+        setBothTextInputs(baseCaptionText);
         syncCharStylesLength(baseCaptionText.length());
         tvCaption.setTypeface(currentFont);
         bringControlsToFront();
@@ -213,13 +215,23 @@ public class MainActivity extends AppCompatActivity {
         setupDockIcons();
         setupSelectionButtons();
 
-        etCaptionInput.addTextChangedListener(new TextWatcher() {
+        TextWatcher sharedWatcher = new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                baseCaptionText = s.toString();
+                if (isSyncingText) return;
+                isSyncingText = true;
+                String newText = s.toString();
+                baseCaptionText = newText;
+                if (etCaptionInput != null && !newText.equals(etCaptionInput.getText().toString())) {
+                    etCaptionInput.setText(newText);
+                }
+                if (etStyleText != null && !newText.equals(etStyleText.getText().toString())) {
+                    etStyleText.setText(newText);
+                }
+                isSyncingText = false;
                 syncCharStylesLength(baseCaptionText.length());
                 renderSpannedCaption();
                 updateSelectionStatus();
@@ -227,12 +239,18 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void afterTextChanged(Editable s) {}
-        });
+        };
+
+        etCaptionInput.addTextChangedListener(sharedWatcher);
+        if (etStyleText != null) {
+            etStyleText.addTextChangedListener(sharedWatcher);
+            etStyleText.setOnClickListener(v -> updateSelectionStatus());
+        }
 
         btnApplyCaption.setOnClickListener(v -> {
             String entered = etCaptionInput.getText().toString();
             if (!entered.trim().isEmpty()) {
-                baseCaptionText = entered;
+                setBothTextInputs(entered);
                 syncCharStylesLength(baseCaptionText.length());
                 renderSpannedCaption();
                 playSelectedAnimation();
@@ -263,6 +281,27 @@ public class MainActivity extends AppCompatActivity {
 
         setupDraggableCaption();
         handler.post(timeUpdater);
+    }
+
+    private void setBothTextInputs(String text) {
+        isSyncingText = true;
+        baseCaptionText = text;
+        if (etCaptionInput != null) {
+            etCaptionInput.setText(text);
+            etCaptionInput.setSelection(text.length());
+        }
+        if (etStyleText != null) {
+            etStyleText.setText(text);
+            etStyleText.setSelection(text.length());
+        }
+        isSyncingText = false;
+    }
+
+    private EditText getActiveStyleInput() {
+        if (etStyleText != null && etStyleText.getVisibility() == View.VISIBLE) {
+            return etStyleText;
+        }
+        return etCaptionInput;
     }
 
     private void setupDockIcons() {
@@ -400,10 +439,11 @@ public class MainActivity extends AppCompatActivity {
 
     private void setupSelectionButtons() {
         btnSelectWord.setOnClickListener(v -> {
-            String text = etCaptionInput.getText().toString();
+            EditText targetInput = getActiveStyleInput();
+            String text = targetInput.getText().toString();
             if (text.isEmpty()) return;
 
-            int cursor = Math.max(0, Math.min(etCaptionInput.getSelectionStart(), text.length()));
+            int cursor = Math.max(0, Math.min(targetInput.getSelectionStart(), text.length()));
             int start = cursor;
             int end = cursor;
 
@@ -419,31 +459,34 @@ public class MainActivity extends AppCompatActivity {
                 end = Math.min(text.length(), text.indexOf(' ') > 0 ? text.indexOf(' ') : text.length());
             }
 
-            etCaptionInput.requestFocus();
-            etCaptionInput.setSelection(start, end);
+            targetInput.requestFocus();
+            targetInput.setSelection(start, end);
             updateSelectionStatus();
         });
 
         btnSelectAll.setOnClickListener(v -> {
-            String text = etCaptionInput.getText().toString();
+            EditText targetInput = getActiveStyleInput();
+            String text = targetInput.getText().toString();
             if (!text.isEmpty()) {
-                etCaptionInput.requestFocus();
-                etCaptionInput.setSelection(0, text.length());
+                targetInput.requestFocus();
+                targetInput.setSelection(0, text.length());
                 updateSelectionStatus();
             }
         });
 
         btnClearSel.setOnClickListener(v -> {
-            int pos = Math.max(0, etCaptionInput.getSelectionEnd());
-            etCaptionInput.setSelection(Math.min(pos, etCaptionInput.getText().length()));
+            EditText targetInput = getActiveStyleInput();
+            int pos = Math.max(0, targetInput.getSelectionEnd());
+            targetInput.setSelection(Math.min(pos, targetInput.getText().length()));
             updateSelectionStatus();
         });
     }
 
     private void updateSelectionStatus() {
         if (tvSelectionStatus == null) return;
-        int start = etCaptionInput.getSelectionStart();
-        int end = etCaptionInput.getSelectionEnd();
+        EditText targetInput = getActiveStyleInput();
+        int start = targetInput.getSelectionStart();
+        int end = targetInput.getSelectionEnd();
         if (start > end) {
             int t = start;
             start = end;
@@ -458,8 +501,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private int[] getTargetRange() {
-        int start = etCaptionInput.getSelectionStart();
-        int end = etCaptionInput.getSelectionEnd();
+        EditText targetInput = getActiveStyleInput();
+        int start = targetInput.getSelectionStart();
+        int end = targetInput.getSelectionEnd();
         int len = baseCaptionText.length();
 
         if (start < 0 || end < 0 || start == end) {
