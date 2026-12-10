@@ -603,7 +603,7 @@
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:contentDescription="Voice"
-                        android:src="@android:drawable/ic_voice_search" />
+                        android:src="@android:drawable/ic_btn_speak_now" />
 
                     <TextView
                         android:layout_width="wrap_content"
