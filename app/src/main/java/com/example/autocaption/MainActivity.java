@@ -695,4 +695,366 @@ public class MainActivity extends AppCompatActivity {
         int[] range = getTargetRange();
         boolean anyNotBold = false;
         for (int i = range[0]; i < range[1]; i++) {
-            if (!charStyles.
+            if (!charStyles.get(i).bold) {
+                anyNotBold = true;
+                break;
+            }
+        }
+        for (int i = range[0]; i < range[1]; i++) {
+            charStyles.get(i).bold = anyNotBold;
+        }
+        renderSpannedCaption();
+        bringControlsToFront();
+    }
+
+    private void toggleHighlightOnSelection() {
+        syncCharStylesLength(baseCaptionText.length());
+        int[] range = getTargetRange();
+        boolean anyNotBg = false;
+        for (int i = range[0]; i < range[1]; i++) {
+            if (!charStyles.get(i).bg) {
+                anyNotBg = true;
+                break;
+            }
+        }
+        for (int i = range[0]; i < range[1]; i++) {
+            charStyles.get(i).bg = anyNotBg;
+        }
+        renderSpannedCaption();
+        bringControlsToFront();
+    }
+
+    private void applyColorOnSelection(int color) {
+        syncCharStylesLength(baseCaptionText.length());
+        int[] range = getTargetRange();
+        for (int i = range[0]; i < range[1]; i++) {
+            charStyles.get(i).color = color;
+        }
+        renderSpannedCaption();
+        bringControlsToFront();
+    }
+
+    private void resetStylesOnSelection() {
+        syncCharStylesLength(baseCaptionText.length());
+        int[] range = getTargetRange();
+        for (int i = range[0]; i < range[1]; i++) {
+            CharStyle cs = charStyles.get(i);
+            cs.bold = false;
+            cs.bg = false;
+            cs.color = null;
+        }
+        renderSpannedCaption();
+        bringControlsToFront();
+    }
+
+    private void setupColorButtons() {
+        bindColor(R.id.btnColorYellow, Color.parseColor("#FFFF00"));
+        bindColor(R.id.btnColorCyan, Color.parseColor("#00FFFF"));
+        bindColor(R.id.btnColorOrange, Color.parseColor("#FF8800"));
+        bindColor(R.id.btnColorRed, Color.parseColor("#FF3B30"));
+        bindColor(R.id.btnColorGreen, Color.parseColor("#34C759"));
+        bindColor(R.id.btnColorPink, Color.parseColor("#FF2D87"));
+        bindColor(R.id.btnColorBlue, Color.parseColor("#3898FF"));
+        bindColor(R.id.btnColorPurple, Color.parseColor("#BF5AF2"));
+        bindColor(R.id.btnColorWhite, Color.WHITE);
+    }
+
+    private void bindColor(int buttonId, int color) {
+        Button btn = findViewById(buttonId);
+        if (btn != null) {
+            btn.setOnClickListener(v -> applyColorOnSelection(color));
+        }
+    }
+
+    private void setupFontButtons() {
+        bindFont(R.id.btnFontDefault, Typeface.DEFAULT);
+        bindFont(R.id.btnFontBoldStyle, Typeface.defaultFromStyle(Typeface.BOLD));
+        bindFont(R.id.btnFontItalic, Typeface.defaultFromStyle(Typeface.ITALIC));
+        bindFont(R.id.btnFontBoldItalic, Typeface.defaultFromStyle(Typeface.BOLD_ITALIC));
+        bindFont(R.id.btnFontSans, Typeface.SANS_SERIF);
+        bindFont(R.id.btnFontSerif, Typeface.SERIF);
+        bindFont(R.id.btnFontSerifBold, Typeface.create(Typeface.SERIF, Typeface.BOLD));
+        bindFont(R.id.btnFontSerifItalic, Typeface.create(Typeface.SERIF, Typeface.ITALIC));
+        bindFont(R.id.btnFontMono, Typeface.MONOSPACE);
+        bindFont(R.id.btnFontMonoBold, Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            bindFont(R.id.btnFontCondensed, Typeface.create("sans-serif-condensed", Typeface.NORMAL));
+            bindFont(R.id.btnFontCondensedBold, Typeface.create("sans-serif-condensed", Typeface.BOLD));
+            bindFont(R.id.btnFontLight, Typeface.create("sans-serif-light", Typeface.NORMAL));
+            bindFont(R.id.btnFontMedium, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            bindFont(R.id.btnFontBlack, Typeface.create("sans-serif-black", Typeface.NORMAL));
+            bindFont(R.id.btnFontCasual, Typeface.create("casual", Typeface.NORMAL));
+            bindFont(R.id.btnFontCursive, Typeface.create("cursive", Typeface.NORMAL));
+        } else {
+            bindFont(R.id.btnFontCondensed, Typeface.SANS_SERIF);
+            bindFont(R.id.btnFontCondensedBold, Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            bindFont(R.id.btnFontLight, Typeface.SANS_SERIF);
+            bindFont(R.id.btnFontMedium, Typeface.SANS_SERIF);
+            bindFont(R.id.btnFontBlack, Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            bindFont(R.id.btnFontCasual, Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC));
+            bindFont(R.id.btnFontCursive, Typeface.create(Typeface.SERIF, Typeface.ITALIC));
+        }
+    }
+
+    private void bindFont(int buttonId, Typeface typeface) {
+        Button btn = findViewById(buttonId);
+        if (btn != null) {
+            btn.setOnClickListener(v -> {
+                currentFont = typeface;
+                tvCaption.setTypeface(currentFont);
+                renderSpannedCaption();
+                bringControlsToFront();
+            });
+        }
+    }
+
+    private void loadCustomFontFromUri(Uri uri) {
+        try {
+            File outFile = new File(getCacheDir(), "custom_font_" + System.currentTimeMillis() + ".ttf");
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 OutputStream out = new FileOutputStream(outFile)) {
+                if (in == null) {
+                    Toast.makeText(this, "Font file padh nahi payi", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                byte[] buf = new byte[4096];
+                int len;
+                while ((len = in.read(buf)) > 0) {
+                    out.write(buf, 0, len);
+                }
+            }
+            Typeface loaded = Typeface.createFromFile(outFile);
+            if (loaded != null) {
+                currentFont = loaded;
+                tvCaption.setTypeface(currentFont);
+                renderSpannedCaption();
+                bringControlsToFront();
+                Toast.makeText(this, "Custom font apply ho gaya!", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Valid .ttf / .otf font chunein", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void setupAnimationButtons() {
+        bindAnim(R.id.btnAnimNone, "NONE");
+        bindAnim(R.id.btnAnimPop, "POP");
+        bindAnim(R.id.btnAnimSlideUp, "SLIDE_UP");
+        bindAnim(R.id.btnAnimSlideWipe, "SLIDE_WIPE");
+        bindAnim(R.id.btnAnimSlideLeft, "SLIDE_LEFT");
+        bindAnim(R.id.btnAnimSlideRight, "SLIDE_RIGHT");
+        bindAnim(R.id.btnAnimFade, "FADE");
+        bindAnim(R.id.btnAnimBounce, "BOUNCE");
+        bindAnim(R.id.btnAnimShake, "SHAKE");
+        bindAnim(R.id.btnAnimZoom, "ZOOM");
+        bindAnim(R.id.btnAnimPulse, "PULSE");
+    }
+
+    private void bindAnim(int buttonId, String animName) {
+        Button btn = findViewById(buttonId);
+        if (btn != null) {
+            btn.setOnClickListener(v -> {
+                currentAnim = animName;
+                playSelectedAnimation();
+            });
+        }
+    }
+
+    private void renderSpannedCaption() {
+        syncCharStylesLength(baseCaptionText.length());
+        String suffix = isEmojiOn ? " 🔥" : "";
+        SpannableStringBuilder ssb = new SpannableStringBuilder(baseCaptionText + suffix);
+
+        for (int i = 0; i < baseCaptionText.length(); i++) {
+            CharStyle cs = charStyles.get(i);
+            if (cs.bold) {
+                ssb.setSpan(new StyleSpan(Typeface.BOLD), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (cs.bg) {
+                ssb.setSpan(new BackgroundColorSpan(Color.parseColor("#DD000000")), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (cs.color != null) {
+                ssb.setSpan(new ForegroundColorSpan(cs.color), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+
+        tvCaption.setText(ssb);
+    }
+
+    private void playSelectedAnimation() {
+        if (wipeAnimator != null) {
+            wipeAnimator.cancel();
+            wipeAnimator = null;
+        }
+        tvCaption.clearAnimation();
+        tvCaption.setClipBounds(null);
+        tvCaption.setAlpha(1f);
+        tvCaption.setScaleX(1f);
+        tvCaption.setScaleY(1f);
+        tvCaption.setTranslationX(0f);
+
+        switch (currentAnim) {
+            case "POP":
+                tvCaption.setScaleX(0.3f);
+                tvCaption.setScaleY(0.3f);
+                tvCaption.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setInterpolator(new OvershootInterpolator())
+                        .setDuration(400)
+                        .start();
+                break;
+
+            case "SLIDE_UP":
+                tvCaption.setTranslationY(80f);
+                tvCaption.setAlpha(0f);
+                tvCaption.animate()
+                        .translationY(0f)
+                        .alpha(1f)
+                        .setDuration(420)
+                        .start();
+                break;
+
+            case "SLIDE_WIPE":
+                tvCaption.post(() -> {
+                    int width = tvCaption.getWidth();
+                    int height = tvCaption.getHeight();
+                    if (width > 0 && height > 0) {
+                        Rect startRect = new Rect(0, 0, 0, height);
+                        Rect endRect = new Rect(0, 0, width, height);
+                        tvCaption.setClipBounds(startRect);
+                        wipeAnimator = ValueAnimator.ofObject(new RectEvaluator(), startRect, endRect);
+                        wipeAnimator.setDuration(550);
+                        wipeAnimator.addUpdateListener(anim ->
+                                tvCaption.setClipBounds((Rect) anim.getAnimatedValue()));
+                        wipeAnimator.start();
+                    }
+                });
+                break;
+
+            case "SLIDE_LEFT":
+                tvCaption.setTranslationX(160f);
+                tvCaption.setAlpha(0f);
+                tvCaption.animate()
+                        .translationX(0f)
+                        .alpha(1f)
+                        .setDuration(420)
+                        .start();
+                break;
+
+            case "SLIDE_RIGHT":
+                tvCaption.setTranslationX(-160f);
+                tvCaption.setAlpha(0f);
+                tvCaption.animate()
+                        .translationX(0f)
+                        .alpha(1f)
+                        .setDuration(420)
+                        .start();
+                break;
+
+            case "FADE":
+                tvCaption.setAlpha(0f);
+                tvCaption.animate()
+                        .alpha(1f)
+                        .setDuration(600)
+                        .start();
+                break;
+
+            case "BOUNCE":
+                tvCaption.setTranslationY(-100f);
+                tvCaption.animate()
+                        .translationY(0f)
+                        .setInterpolator(new BounceInterpolator())
+                        .setDuration(650)
+                        .start();
+                break;
+
+            case "SHAKE":
+                ObjectAnimator s1 = ObjectAnimator.ofFloat(tvCaption, "translationX", 0f, -18f, 18f, -12f, 12f, -6f, 6f, 0f);
+                s1.setDuration(480);
+                s1.start();
+                break;
+
+            case "ZOOM":
+                tvCaption.setScaleX(1.6f);
+                tvCaption.setScaleY(1.6f);
+                tvCaption.setAlpha(0f);
+                tvCaption.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .alpha(1f)
+                        .setDuration(450)
+                        .start();
+                break;
+
+            case "PULSE":
+                ObjectAnimator px = ObjectAnimator.ofFloat(tvCaption, "scaleX", 1f, 1.15f, 1f);
+                ObjectAnimator py = ObjectAnimator.ofFloat(tvCaption, "scaleY", 1f, 1.15f, 1f);
+                px.setRepeatCount(1);
+                py.setRepeatCount(1);
+                AnimatorSet set = new AnimatorSet();
+                set.playTogether(px, py);
+                set.setDuration(350);
+                set.start();
+                break;
+
+            case "NONE":
+            default:
+                tvCaption.setTranslationY(0f);
+                break;
+        }
+    }
+
+    private void bringControlsToFront() {
+        tvCaption.setTranslationZ(25f);
+        tvCaption.bringToFront();
+        if (editorPanel != null) {
+            editorPanel.setTranslationZ(25f);
+            editorPanel.bringToFront();
+        }
+        if (bottomBar != null) {
+            bottomBar.setTranslationZ(25f);
+            bottomBar.bringToFront();
+        }
+    }
+
+    private void loadVideo(Uri uri) {
+        selectedVideoUri = uri;
+        videoView.setVideoURI(uri);
+        videoView.seekTo(100);
+        btnPlayPause.setImageResource(android.R.drawable.ic_media_play);
+        bringControlsToFront();
+    }
+
+    private void setupDraggableCaption() {
+        tvCaption.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    dX = view.getX() - event.getRawX();
+                    dY = view.getY() - event.getRawY();
+                    return true;
+
+                case MotionEvent.ACTION_MOVE:
+                    view.animate()
+                            .x(event.getRawX() + dX)
+                            .y(event.getRawY() + dY)
+                            .setDuration(0)
+                            .start();
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (wipeAnimator != null) {
+            wipeAnimator.cancel();
+        }
+        handler.removeCallbacks(timeUpdater);
+    }
+}
