@@ -12,6 +12,13 @@ android {
         targetSdk 35
         versionCode 1
         versionName "1.0"
+
+        def groqKey = System.getenv("GROQ_API_KEY") ?: ""
+        buildConfigField "String", "GROQ_API_KEY", "\"${groqKey}\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {
