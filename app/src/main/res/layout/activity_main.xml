@@ -73,10 +73,23 @@
             android:orientation="vertical"
             android:visibility="gone">
 
+            <EditText
+                android:id="@+id/etStyleText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="#242424"
+                android:hint="Select karne ke liye text (ya cursor rakhein)..."
+                android:padding="8dp"
+                android:text="aah ka din mere liye bahut jada acch h"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#999999"
+                android:textSize="13sp" />
+
             <TextView
                 android:id="@+id/tvSelectionStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:paddingTop="4dp"
                 android:paddingBottom="4dp"
                 android:text="Selected: Kuch select nahi (Poora text)"
                 android:textColor="#FFD60A"
