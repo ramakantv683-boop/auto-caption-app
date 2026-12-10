@@ -30,7 +30,7 @@
         android:orientation="vertical"
         android:padding="10dp">
 
-        <!-- Text Input + Mic + Add Line + Emoji -->
+        <!-- Text Input + Mic + Set + Emoji -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -43,7 +43,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="#2A2A2A"
-                android:hint="Caption likhein ya bolien..."
+                android:hint="Bolien ya caption likhein..."
                 android:padding="10dp"
                 android:text="aah ka din mere liye bahut jada acch h"
                 android:textColor="#FFFFFF"
@@ -62,7 +62,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:text="Add/Set" />
+                android:text="Set" />
 
             <Button
                 android:id="@+id/btnEmoji"
@@ -72,7 +72,7 @@
                 android:text="Emoji: On" />
         </LinearLayout>
 
-        <!-- Start Time & End Time (in seconds) + Language -->
+        <!-- Language Selector + Auto Caption Button -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -80,57 +80,29 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <EditText
-                android:id="@+id/etStartSec"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="#2A2A2A"
-                android:hint="Start s"
-                android:inputType="numberDecimal"
-                android:padding="8dp"
-                android:text="0"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#AAAAAA"
-                android:textSize="13sp" />
-
-            <EditText
-                android:id="@+id/etEndSec"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="#2A2A2A"
-                android:hint="End s"
-                android:inputType="numberDecimal"
-                android:padding="8dp"
-                android:text="5"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#AAAAAA"
-                android:textSize="13sp" />
-
             <Button
                 android:id="@+id/btnVoiceLang"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
                 android:text="Lang: HI/Hinglish" />
+
+            <Button
+                android:id="@+id/btnAutoCaption"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="Auto Caption" />
         </LinearLayout>
 
-        <!-- Active Captions Timeline List -->
-        <ScrollView
+        <TextView
+            android:id="@+id/tvVoiceHint"
             android:layout_width="match_parent"
-            android:layout_height="84dp"
-            android:layout_marginTop="6dp"
-            android:background="#1E1E1E"
-            android:padding="6dp">
-
-            <LinearLayout
-                android:id="@+id/captionListContainer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-        </ScrollView>
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Selected language mein auto caption / voice text generate karein"
+            android:textColor="#CCCCCC"
+            android:textSize="12sp" />
 
         <!-- Line-wise Main Menu -->
         <LinearLayout
