@@ -38,8 +38,6 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.example.autocaption.BuildConfig;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -83,6 +81,7 @@ public class MainActivity extends AppCompatActivity {
     private View panelColour;
     private View panelFont;
     private View panelAnimation;
+    private View panelTemplate;
 
     private View iconPickVideo;
     private View iconCaptionText;
@@ -94,6 +93,7 @@ public class MainActivity extends AppCompatActivity {
     private View iconFont;
     private View iconAnim;
     private View iconEmoji;
+    private View iconTemplate;
 
     private View activeDockIcon = null;
 
@@ -121,10 +121,12 @@ public class MainActivity extends AppCompatActivity {
     private boolean isGeneratingAutoCc = false;
     private Uri selectedVideoUri = null;
     private String baseCaptionText = "aah ka din mere liye bahut jada acch h";
-    private String currentAnim = "NONE";
+    private String currentAnim = "POP";
+    private String currentTemplate = "WORD_BY_WORD";
     private Typeface currentFont = Typeface.DEFAULT;
     private final List<CharStyle> charStyles = new ArrayList<>();
     private final List<CaptionSegment> captionSegments = new ArrayList<>();
+    private final List<GroqTranscriber.SegmentResult> lastRawSegments = new ArrayList<>();
     private CaptionSegment activeSegment = null;
     private ValueAnimator wipeAnimator;
 
@@ -166,6 +168,7 @@ public class MainActivity extends AppCompatActivity {
                             setBothTextInputs(spokenText);
                             charStyles.clear();
                             syncCharStylesLength(baseCaptionText.length());
+                            applySmartFocusHighlight(baseCaptionText, true);
                             renderSpannedCaption();
                             updateSelectionStatus();
                             playSelectedAnimation();
@@ -196,6 +199,7 @@ public class MainActivity extends AppCompatActivity {
         panelColour = findViewById(R.id.panelColour);
         panelFont = findViewById(R.id.panelFont);
         panelAnimation = findViewById(R.id.panelAnimation);
+        panelTemplate = findViewById(getResources().getIdentifier("panelTemplate", "id", getPackageName()));
 
         iconPickVideo = findViewById(R.id.iconPickVideo);
         iconCaptionText = findViewById(R.id.iconCaptionText);
@@ -207,6 +211,7 @@ public class MainActivity extends AppCompatActivity {
         iconFont = findViewById(R.id.iconFont);
         iconAnim = findViewById(R.id.iconAnim);
         iconEmoji = findViewById(R.id.iconEmoji);
+        iconTemplate = findViewById(getResources().getIdentifier("iconTemplate", "id", getPackageName()));
 
         etCaptionInput = findViewById(R.id.etCaptionInput);
         etStyleText = findViewById(R.id.etStyleText);
@@ -226,6 +231,7 @@ public class MainActivity extends AppCompatActivity {
         baseCaptionText = etCaptionInput.getText().toString();
         setBothTextInputs(baseCaptionText);
         syncCharStylesLength(baseCaptionText.length());
+        applySmartFocusHighlight(baseCaptionText, true);
         tvCaption.setTypeface(currentFont);
         bringControlsToFront();
         renderSpannedCaption();
@@ -235,6 +241,7 @@ public class MainActivity extends AppCompatActivity {
         refreshTimelineUI();
 
         setupDockIcons();
+        setupTemplateButtons();
         setupSelectionButtons();
 
         TextWatcher sharedWatcher = new TextWatcher() {
@@ -278,6 +285,7 @@ public class MainActivity extends AppCompatActivity {
                 captionSegments.add(new CaptionSegment(entered, range[0], range[1]));
                 refreshTimelineUI();
                 syncCharStylesLength(baseCaptionText.length());
+                applySmartFocusHighlight(baseCaptionText, true);
                 renderSpannedCaption();
                 playSelectedAnimation();
             }
@@ -329,6 +337,118 @@ public class MainActivity extends AppCompatActivity {
         handler.post(timeUpdater);
     }
 
+    private void applySmartFocusHighlight(String text, boolean withBackground) {
+        syncCharStylesLength(text.length());
+        for (CharStyle cs : charStyles) {
+            cs.bold = false;
+            cs.bg = false;
+            cs.color = null;
+        }
+        if (text.isEmpty()) return;
+
+        int bestStart = -1;
+        int bestEnd = -1;
+        int bestLen = 0;
+
+        int i = 0;
+        int n = text.length();
+        while (i < n) {
+            while (i < n && Character.isWhitespace(text.charAt(i))) i++;
+            int start = i;
+            while (i < n && !Character.isWhitespace(text.charAt(i))) i++;
+            int end = i;
+            int len = end - start;
+            if (len >= 4 && len > bestLen) {
+                bestLen = len;
+                bestStart = start;
+                bestEnd = end;
+            }
+        }
+
+        if (bestStart >= 0 && bestEnd > bestStart) {
+            for (int k = bestStart; k < bestEnd; k++) {
+                charStyles.get(k).bold = true;
+                charStyles.get(k).color = Color.parseColor("#FFFF00");
+                if (withBackground) {
+                    charStyles.get(k).bg = true;
+                }
+            }
+        } else {
+            for (int k = 0; k < n; k++) {
+                if (!Character.isWhitespace(text.charAt(k))) {
+                    charStyles.get(k).bold = true;
+                    charStyles.get(k).color = Color.parseColor("#FFFF00");
+                }
+            }
+        }
+    }
+
+    private void rebuildSegmentsFromRaw() {
+        if (lastRawSegments.isEmpty()) return;
+        captionSegments.clear();
+
+        if ("WORD_BY_WORD".equals(currentTemplate)) {
+            for (GroqTranscriber.SegmentResult seg : lastRawSegments) {
+                String[] words = seg.text.trim().split("\\s+");
+                List<String> validWords = new ArrayList<>();
+                for (String w : words) {
+                    if (!w.trim().isEmpty()) validWords.add(w.trim());
+                }
+                if (validWords.isEmpty()) continue;
+
+                long totalDur = Math.max(600L, seg.endMs - seg.startMs);
+                long step = totalDur / validWords.size();
+                for (int wIdx = 0; wIdx < validWords.size(); wIdx++) {
+                    long wStart = seg.startMs + (wIdx * step);
+                    long wEnd = (wIdx == validWords.size() - 1) ? seg.endMs : (wStart + Math.max(250L, step));
+                    captionSegments.add(new CaptionSegment(validWords.get(wIdx), wStart, wEnd));
+                }
+            }
+        } else {
+            for (GroqTranscriber.SegmentResult seg : lastRawSegments) {
+                captionSegments.add(new CaptionSegment(seg.text, seg.startMs, seg.endMs));
+            }
+        }
+
+        refreshTimelineUI();
+        if (!captionSegments.isEmpty()) {
+            CaptionSegment first = captionSegments.get(0);
+            setBothTextInputs(first.text);
+            applySmartFocusHighlight(first.text, "FOCUS_BOX".equals(currentTemplate));
+            renderSpannedCaption();
+            tvCaption.setVisibility(View.VISIBLE);
+            tvCaption.bringToFront();
+            playSelectedAnimation();
+        }
+    }
+
+    private void setupTemplateButtons() {
+        bindTemplate("btnTplWordByWord", "WORD_BY_WORD", "POP");
+        bindTemplate("btnTplLineByLine", "LINE_BY_LINE", "SLIDE_UP");
+        bindTemplate("btnTplFocusBox", "FOCUS_BOX", "ZOOM");
+        bindTemplate("btnTplPopBold", "POP_BOLD", "BOUNCE");
+    }
+
+    private void bindTemplate(String btnName, String templateCode, String animCode) {
+        int id = getResources().getIdentifier(btnName, "id", getPackageName());
+        if (id == 0) return;
+        Button btn = findViewById(id);
+        if (btn != null) {
+            btn.setOnClickListener(v -> {
+                currentTemplate = templateCode;
+                currentAnim = animCode;
+                if (!lastRawSegments.isEmpty()) {
+                    rebuildSegmentsFromRaw();
+                } else {
+                    applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate));
+                    renderSpannedCaption();
+                    playSelectedAnimation();
+                }
+                Toast.makeText(this, "Template applied: " + templateCode, Toast.LENGTH_SHORT).show();
+            });
+        }
+    }
+
     private long[] parseStartEndMs() {
         double startSec = 0.0;
         double endSec = 3.0;
@@ -376,7 +496,7 @@ public class MainActivity extends AppCompatActivity {
                 setBothTextInputs(seg.text);
                 if (etStartSec != null) etStartSec.setText(String.format("%.1f", seg.startMs / 1000f));
                 if (etEndSec != null) etEndSec.setText(String.format("%.1f", seg.endMs / 1000f));
-                syncCharStylesLength(baseCaptionText.length());
+                applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate));
                 renderSpannedCaption();
                 tvCaption.setVisibility(View.VISIBLE);
                 tvCaption.bringToFront();
@@ -402,7 +522,7 @@ public class MainActivity extends AppCompatActivity {
             if (activeSegment != matched) {
                 activeSegment = matched;
                 baseCaptionText = matched.text;
-                syncCharStylesLength(baseCaptionText.length());
+                applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate));
                 renderSpannedCaption();
                 playSelectedAnimation();
             }
@@ -444,6 +564,13 @@ public class MainActivity extends AppCompatActivity {
             toggleSubPanel(panelCaptionInput);
         });
 
+        if (iconTemplate != null) {
+            iconTemplate.setOnClickListener(v -> {
+                highlightDockIcon(v);
+                toggleSubPanel(panelTemplate);
+            });
+        }
+
         iconAutoCaption.setOnClickListener(v -> {
             highlightDockIcon(v);
             if (isGeneratingAutoCc) {
@@ -456,47 +583,48 @@ public class MainActivity extends AppCompatActivity {
             }
 
             String apiKey = BuildConfig.GROQ_API_KEY;
+            boolean preferHinglish = !isEnglishVoice;
             String langHint = isEnglishVoice ? "en" : "hi";
 
             isGeneratingAutoCc = true;
-            Toast.makeText(this, "Audio se captions ban rahe hain...", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Audio nikaal kar captions ban rahe hain...", Toast.LENGTH_SHORT).show();
 
-            GroqTranscriber.transcribeUri(this, selectedVideoUri, apiKey, langHint, new GroqTranscriber.Callback() {
-                @Override
-                public void onSuccess(List<GroqTranscriber.SegmentResult> segments) {
-                    runOnUiThread(() -> {
-                        isGeneratingAutoCc = false;
-                        captionSegments.clear();
-                        for (GroqTranscriber.SegmentResult s : segments) {
-                            captionSegments.add(new CaptionSegment(s.text, s.startMs, s.endMs));
+            GroqTranscriber.transcribeUri(
+                    this,
+                    selectedVideoUri,
+                    apiKey,
+                    langHint,
+                    preferHinglish,
+                    new GroqTranscriber.Callback() {
+                        @Override
+                        public void onSuccess(List<GroqTranscriber.SegmentResult> segments) {
+                            runOnUiThread(() -> {
+                                isGeneratingAutoCc = false;
+                                lastRawSegments.clear();
+                                lastRawSegments.addAll(segments);
+                                rebuildSegmentsFromRaw();
+
+                                if (videoView != null && !videoView.isPlaying()) {
+                                    videoView.start();
+                                    btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
+                                }
+                                Toast.makeText(
+                                        MainActivity.this,
+                                        captionSegments.size() + " captions ready!",
+                                        Toast.LENGTH_SHORT
+                                ).show();
+                            });
                         }
-                        refreshTimelineUI();
 
-                        CaptionSegment first = captionSegments.get(0);
-                        setBothTextInputs(first.text);
-                        if (etStartSec != null) etStartSec.setText(String.format("%.1f", first.startMs / 1000f));
-                        if (etEndSec != null) etEndSec.setText(String.format("%.1f", first.endMs / 1000f));
-                        syncCharStylesLength(baseCaptionText.length());
-                        renderSpannedCaption();
-                        tvCaption.setVisibility(View.VISIBLE);
-                        tvCaption.bringToFront();
-
-                        if (videoView != null && !videoView.isPlaying()) {
-                            videoView.start();
-                            btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
+                        @Override
+                        public void onError(String message) {
+                            runOnUiThread(() -> {
+                                isGeneratingAutoCc = false;
+                                Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                            });
                         }
-                        Toast.makeText(MainActivity.this, segments.size() + " captions add ho gaye!", Toast.LENGTH_SHORT).show();
-                    });
-                }
-
-                @Override
-                public void onError(String message) {
-                    runOnUiThread(() -> {
-                        isGeneratingAutoCc = false;
-                        Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
-                    });
-                }
-            });
+                    }
+            );
         });
 
         iconVoiceMic.setOnClickListener(v -> {
@@ -511,8 +639,8 @@ public class MainActivity extends AppCompatActivity {
                 if (tvIconLangLabel != null) tvIconLangLabel.setText("EN");
                 if (tvVoiceHint != null) tvVoiceHint.setText("English");
             } else {
-                if (tvIconLangLabel != null) tvIconLangLabel.setText("HI/EN");
-                if (tvVoiceHint != null) tvVoiceHint.setText("HI/Hinglish");
+                if (tvIconLangLabel != null) tvIconLangLabel.setText("Hinglish");
+                if (tvVoiceHint != null) tvVoiceHint.setText("Hinglish");
             }
         });
 
@@ -597,6 +725,7 @@ public class MainActivity extends AppCompatActivity {
         if (panelColour != null) panelColour.setVisibility(View.GONE);
         if (panelFont != null) panelFont.setVisibility(View.GONE);
         if (panelAnimation != null) panelAnimation.setVisibility(View.GONE);
+        if (panelTemplate != null) panelTemplate.setVisibility(View.GONE);
 
         if (willShow) {
             targetPanel.setVisibility(View.VISIBLE);
