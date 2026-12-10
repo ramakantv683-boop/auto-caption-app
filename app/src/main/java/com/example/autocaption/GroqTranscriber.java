@@ -52,6 +52,17 @@ public class GroqTranscriber {
             Uri mediaUri,
             String apiKey,
             String languageHint,
+            Callback callback
+    ) {
+        boolean preferHinglish = (languageHint == null || !"en".equalsIgnoreCase(languageHint.trim()));
+        transcribeUri(context, mediaUri, apiKey, languageHint, preferHinglish, callback);
+    }
+
+    public static void transcribeUri(
+            Context context,
+            Uri mediaUri,
+            String apiKey,
+            String languageHint,
             boolean preferHinglish,
             Callback callback
     ) {
@@ -69,7 +80,6 @@ public class GroqTranscriber {
             File fallbackFile = null;
             HttpURLConnection conn = null;
             try {
-                // Pehle badi video se sirf audio track nikaalne ki koshish (25 MB limit bachane ke liye)
                 extractedAudio = extractAudioToTempFile(context, mediaUri);
                 File uploadFile;
 
@@ -105,7 +115,6 @@ public class GroqTranscriber {
                     writeFormField(out, boundary, "response_format", "verbose_json");
 
                     if (preferHinglish) {
-                        // Hinglish (Roman script) ke liye prompt hint
                         writeFormField(
                                 out,
                                 boundary,
