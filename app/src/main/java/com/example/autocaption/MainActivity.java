@@ -202,29 +202,36 @@ public class MainActivity extends AppCompatActivity {
         setupMainMenuButtons();
         setupSelectionButtons();
 
-        btnVoiceLang.setOnClickListener(v -> {
-            isEnglishVoice = !isEnglishVoice;
-            if (isEnglishVoice) {
-                btnVoiceLang.setText("Lang: English");
-                tvVoiceHint.setText("Auto Caption / Voice English mein chalega");
-            } else {
-                btnVoiceLang.setText("Lang: HI/Hinglish");
-                tvVoiceHint.setText("Auto Caption / Voice Hindi, Hinglish ya English mein chalega");
-            }
-        });
+        if (btnVoiceLang != null) {
+            btnVoiceLang.setOnClickListener(v -> {
+                isEnglishVoice = !isEnglishVoice;
+                if (isEnglishVoice) {
+                    btnVoiceLang.setText("Lang: English");
+                    if (tvVoiceHint != null) tvVoiceHint.setText("Auto Caption / Voice English mein chalega");
+                } else {
+                    btnVoiceLang.setText("Lang: HI/Hinglish");
+                    if (tvVoiceHint != null) tvVoiceHint.setText("Auto Caption / Voice Hindi, Hinglish ya English mein chalega");
+                }
+            });
+        }
 
-        btnVoiceToText.setOnClickListener(v -> startSpeechRecognition("Bolien..."));
-        btnAutoCaption.setOnClickListener(v -> {
-            if (videoView != null && !videoView.isPlaying()) {
-                videoView.start();
-                btnPlayPause.setText("Pause");
-            }
-            startSpeechRecognition(
-                    isEnglishVoice
-                            ? "Auto Caption (English): Bolien..."
-                            : "Auto Caption (HI/Hinglish): Bolien..."
-            );
-        });
+        if (btnVoiceToText != null) {
+            btnVoiceToText.setOnClickListener(v -> startSpeechRecognition("Bolien..."));
+        }
+
+        if (btnAutoCaption != null) {
+            btnAutoCaption.setOnClickListener(v -> {
+                if (videoView != null && !videoView.isPlaying()) {
+                    videoView.start();
+                    btnPlayPause.setText("Pause");
+                }
+                startSpeechRecognition(
+                        isEnglishVoice
+                                ? "Auto Caption (English): Bolien..."
+                                : "Auto Caption (HI/Hinglish): Bolien..."
+                );
+            });
+        }
 
         etCaptionInput.addTextChangedListener(new TextWatcher() {
             @Override
