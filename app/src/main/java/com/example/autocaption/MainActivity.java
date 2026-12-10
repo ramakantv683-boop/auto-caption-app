@@ -28,6 +28,7 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.VideoView;
@@ -51,6 +52,18 @@ public class MainActivity extends AppCompatActivity {
         Integer color;
     }
 
+    private static class CaptionSegment {
+        String text;
+        long startMs;
+        long endMs;
+
+        CaptionSegment(String text, long startMs, long endMs) {
+            this.text = text;
+            this.startMs = startMs;
+            this.endMs = endMs;
+        }
+    }
+
     private VideoView videoView;
     private TextView tvCaption;
     private TextView tvTime;
@@ -58,6 +71,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvVoiceHint;
     private TextView tvIconLangLabel;
     private TextView tvIconEmojiLabel;
+    private LinearLayout timelineListContainer;
 
     private View editorPanel;
     private View bottomBar;
@@ -82,7 +96,10 @@ public class MainActivity extends AppCompatActivity {
 
     private EditText etCaptionInput;
     private EditText etStyleText;
+    private EditText etStartSec;
+    private EditText etEndSec;
     private Button btnApplyCaption;
+    private Button btnAddTimelineLine;
     private Button btnSelectWord;
     private Button btnSelectAll;
     private Button btnClearSel;
@@ -102,10 +119,9 @@ public class MainActivity extends AppCompatActivity {
     private String currentAnim = "NONE";
     private Typeface currentFont = Typeface.DEFAULT;
     private final List<CharStyle> charStyles = new ArrayList<>();
+    private final List<CaptionSegment> captionSegments = new ArrayList<>();
+    private CaptionSegment activeSegment = null;
     private ValueAnimator wipeAnimator;
-
-    private final long captionStartMs = 0L;
-    private final long captionEndMs = 30000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable timeUpdater = new Runnable() {
@@ -114,13 +130,7 @@ public class MainActivity extends AppCompatActivity {
             if (videoView != null && tvTime != null && tvCaption != null) {
                 long currentPos = videoView.getCurrentPosition();
                 tvTime.setText(String.format("%.1fs", currentPos / 1000f));
-
-                if (currentPos >= captionStartMs && currentPos <= captionEndMs) {
-                    tvCaption.setVisibility(View.VISIBLE);
-                    tvCaption.bringToFront();
-                } else {
-                    tvCaption.setVisibility(View.INVISIBLE);
-                }
+                syncCaptionWithTime(currentPos);
             }
             handler.postDelayed(this, 100);
         }
@@ -172,6 +182,7 @@ public class MainActivity extends AppCompatActivity {
         tvVoiceHint = findViewById(R.id.tvVoiceHint);
         tvIconLangLabel = findViewById(R.id.tvIconLangLabel);
         tvIconEmojiLabel = findViewById(R.id.tvIconEmojiLabel);
+        timelineListContainer = findViewById(R.id.timelineListContainer);
 
         editorPanel = findViewById(R.id.editorPanel);
         bottomBar = findViewById(R.id.bottomBar);
@@ -194,7 +205,10 @@ public class MainActivity extends AppCompatActivity {
 
         etCaptionInput = findViewById(R.id.etCaptionInput);
         etStyleText = findViewById(R.id.etStyleText);
+        etStartSec = findViewById(R.id.etStartSec);
+        etEndSec = findViewById(R.id.etEndSec);
         btnApplyCaption = findViewById(R.id.btnApplyCaption);
+        btnAddTimelineLine = findViewById(R.id.btnAddTimelineLine);
         btnSelectWord = findViewById(R.id.btnSelectWord);
         btnSelectAll = findViewById(R.id.btnSelectAll);
         btnClearSel = findViewById(R.id.btnClearSel);
@@ -211,6 +225,9 @@ public class MainActivity extends AppCompatActivity {
         bringControlsToFront();
         renderSpannedCaption();
         updateSelectionStatus();
+
+        captionSegments.add(new CaptionSegment(baseCaptionText, 0L, 30000L));
+        refreshTimelineUI();
 
         setupDockIcons();
         setupSelectionButtons();
@@ -248,14 +265,38 @@ public class MainActivity extends AppCompatActivity {
         }
 
         btnApplyCaption.setOnClickListener(v -> {
-            String entered = etCaptionInput.getText().toString();
-            if (!entered.trim().isEmpty()) {
+            String entered = etCaptionInput.getText().toString().trim();
+            if (!entered.isEmpty()) {
+                long[] range = parseStartEndMs();
                 setBothTextInputs(entered);
+                captionSegments.clear();
+                captionSegments.add(new CaptionSegment(entered, range[0], range[1]));
+                refreshTimelineUI();
                 syncCharStylesLength(baseCaptionText.length());
                 renderSpannedCaption();
                 playSelectedAnimation();
             }
         });
+
+        if (btnAddTimelineLine != null) {
+            btnAddTimelineLine.setOnClickListener(v -> {
+                String entered = etCaptionInput.getText().toString().trim();
+                if (entered.isEmpty()) {
+                    Toast.makeText(this, "Pehle caption text likhein", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                long[] range = parseStartEndMs();
+                captionSegments.add(new CaptionSegment(entered, range[0], range[1]));
+
+                double nextStartSec = range[1] / 1000.0;
+                double nextEndSec = nextStartSec + 3.0;
+                if (etStartSec != null) etStartSec.setText(String.format("%.1f", nextStartSec));
+                if (etEndSec != null) etEndSec.setText(String.format("%.1f", nextEndSec));
+
+                refreshTimelineUI();
+                Toast.makeText(this, "Timeline line add ho gayi!", Toast.LENGTH_SHORT).show();
+            });
+        }
 
         btnBold.setOnClickListener(v -> toggleBoldOnSelection());
         btnHighlight.setOnClickListener(v -> toggleHighlightOnSelection());
@@ -281,6 +322,89 @@ public class MainActivity extends AppCompatActivity {
 
         setupDraggableCaption();
         handler.post(timeUpdater);
+    }
+
+    private long[] parseStartEndMs() {
+        double startSec = 0.0;
+        double endSec = 3.0;
+        try {
+            if (etStartSec != null && !etStartSec.getText().toString().trim().isEmpty()) {
+                startSec = Math.max(0.0, Double.parseDouble(etStartSec.getText().toString().trim()));
+            }
+        } catch (NumberFormatException ignored) {}
+
+        try {
+            if (etEndSec != null && !etEndSec.getText().toString().trim().isEmpty()) {
+                endSec = Double.parseDouble(etEndSec.getText().toString().trim());
+            }
+        } catch (NumberFormatException ignored) {}
+
+        if (endSec <= startSec) {
+            endSec = startSec + 2.5;
+        }
+        return new long[]{Math.round(startSec * 1000.0), Math.round(endSec * 1000.0)};
+    }
+
+    private void refreshTimelineUI() {
+        if (timelineListContainer == null) return;
+        timelineListContainer.removeAllViews();
+
+        for (int i = 0; i < captionSegments.size(); i++) {
+            CaptionSegment seg = captionSegments.get(i);
+            TextView row = new TextView(this);
+            String label = String.format("#%d [%.1fs - %.1fs]: %s",
+                    i + 1, seg.startMs / 1000f, seg.endMs / 1000f, seg.text);
+            row.setText(label);
+            row.setTextColor(Color.WHITE);
+            row.setTextSize(12sp);
+            row.setBackgroundColor(Color.parseColor("#2A2A2A"));
+            row.setPadding(8, 6, 8, 6);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            lp.setMargins(0, 0, 0, 4);
+            row.setLayoutParams(lp);
+
+            row.setOnClickListener(v -> {
+                setBothTextInputs(seg.text);
+                if (etStartSec != null) etStartSec.setText(String.format("%.1f", seg.startMs / 1000f));
+                if (etEndSec != null) etEndSec.setText(String.format("%.1f", seg.endMs / 1000f));
+                syncCharStylesLength(baseCaptionText.length());
+                renderSpannedCaption();
+                tvCaption.setVisibility(View.VISIBLE);
+                tvCaption.bringToFront();
+                playSelectedAnimation();
+            });
+
+            timelineListContainer.addView(row);
+        }
+    }
+
+    private void syncCaptionWithTime(long currentPos) {
+        CaptionSegment matched = null;
+        for (CaptionSegment seg : captionSegments) {
+            if (currentPos >= seg.startMs && currentPos <= seg.endMs) {
+                matched = seg;
+                break;
+            }
+        }
+
+        if (matched != null) {
+            tvCaption.setVisibility(View.VISIBLE);
+            tvCaption.bringToFront();
+            if (activeSegment != matched) {
+                activeSegment = matched;
+                baseCaptionText = matched.text;
+                syncCharStylesLength(baseCaptionText.length());
+                renderSpannedCaption();
+                playSelectedAnimation();
+            }
+        } else {
+            activeSegment = null;
+            tvCaption.setVisibility(View.INVISIBLE);
+        }
     }
 
     private void setBothTextInputs(String text) {
