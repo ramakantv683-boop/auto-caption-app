@@ -1,6 +1,10 @@
 package com.example.autocaption;
 
 import android.content.Context;
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
 import android.net.Uri;
 
 import org.json.JSONArray;
@@ -9,12 +13,14 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.DataOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +47,14 @@ public class GroqTranscriber {
     private static final String ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions";
     private static final String MODEL = "whisper-large-v3-turbo";
 
-    public static void transcribeUri(Context context, Uri mediaUri, String apiKey, String languageHint, Callback callback) {
+    public static void transcribeUri(
+            Context context,
+            Uri mediaUri,
+            String apiKey,
+            String languageHint,
+            boolean preferHinglish,
+            Callback callback
+    ) {
         if (apiKey == null || apiKey.trim().isEmpty()) {
             callback.onError("GROQ_API_KEY set nahi hai");
             return;
@@ -52,17 +65,27 @@ public class GroqTranscriber {
         }
 
         new Thread(() -> {
-            File tempFile = null;
+            File extractedAudio = null;
+            File fallbackFile = null;
             HttpURLConnection conn = null;
             try {
-                tempFile = copyUriToTempFile(context, mediaUri);
-                if (tempFile == null || !tempFile.exists() || tempFile.length() == 0) {
-                    callback.onError("Video file padh nahi payi");
-                    return;
+                // Pehle badi video se sirf audio track nikaalne ki koshish (25 MB limit bachane ke liye)
+                extractedAudio = extractAudioToTempFile(context, mediaUri);
+                File uploadFile;
+
+                if (extractedAudio != null && extractedAudio.exists() && extractedAudio.length() > 0) {
+                    uploadFile = extractedAudio;
+                } else {
+                    fallbackFile = copyUriToTempFile(context, mediaUri);
+                    if (fallbackFile == null || !fallbackFile.exists() || fallbackFile.length() == 0) {
+                        callback.onError("Video ya audio file padh nahi payi");
+                        return;
+                    }
+                    uploadFile = fallbackFile;
                 }
 
-                if (tempFile.length() > 25L * 1024L * 1024L) {
-                    callback.onError("File 25 MB se badi hai");
+                if (uploadFile.length() > 25L * 1024L * 1024L) {
+                    callback.onError("Audio 25 MB se bada hai, thoda chhota video chunein");
                     return;
                 }
 
@@ -73,26 +96,31 @@ public class GroqTranscriber {
                 conn.setDoOutput(true);
                 conn.setDoInput(true);
                 conn.setConnectTimeout(30000);
-                conn.setReadTimeout(90000);
+                conn.setReadTimeout(120000);
                 conn.setRequestProperty("Authorization", "Bearer " + apiKey.trim());
                 conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
 
                 try (DataOutputStream out = new DataOutputStream(conn.getOutputStream())) {
                     writeFormField(out, boundary, "model", MODEL);
                     writeFormField(out, boundary, "response_format", "verbose_json");
-                    if (languageHint != null && !languageHint.trim().isEmpty()) {
+
+                    if (preferHinglish) {
+                        // Hinglish (Roman script) ke liye prompt hint
+                        writeFormField(
+                                out,
+                                boundary,
+                                "prompt",
+                                "Aaj ka din bahut acha hai, tum kahan ja rahe ho? Sab kuch mast chal raha hai bro!"
+                        );
+                    } else if (languageHint != null && !languageHint.trim().isEmpty()) {
                         writeFormField(out, boundary, "language", languageHint.trim());
                     }
 
                     out.writeBytes("--" + boundary + "\r\n");
-                    out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"" + tempFile.getName() + "\"\r\n");
+                    out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"" + uploadFile.getName() + "\"\r\n");
                     out.writeBytes("Content-Type: application/octet-stream\r\n\r\n");
 
-                    try (InputStream fis = context.getContentResolver().openInputStream(mediaUri)) {
-                        if (fis == null) {
-                            callback.onError("Media stream khul nahi paaya");
-                            return;
-                        }
+                    try (FileInputStream fis = new FileInputStream(uploadFile)) {
                         byte[] buf = new byte[8192];
                         int read;
                         while ((read = fis.read(buf)) != -1) {
@@ -132,12 +160,84 @@ public class GroqTranscriber {
                 callback.onError("Network/Error: " + e.getMessage());
             } finally {
                 if (conn != null) conn.disconnect();
-                if (tempFile != null && tempFile.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    tempFile.delete();
-                }
+                deleteQuietly(extractedAudio);
+                deleteQuietly(fallbackFile);
             }
         }).start();
+    }
+
+    private static File extractAudioToTempFile(Context context, Uri uri) {
+        MediaExtractor extractor = null;
+        MediaMuxer muxer = null;
+        File outFile = null;
+        try {
+            extractor = new MediaExtractor();
+            extractor.setDataSource(context, uri, null);
+
+            int audioTrackIndex = -1;
+            MediaFormat audioFormat = null;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    audioTrackIndex = i;
+                    audioFormat = format;
+                    break;
+                }
+            }
+
+            if (audioTrackIndex < 0 || audioFormat == null) {
+                return null;
+            }
+
+            extractor.selectTrack(audioTrackIndex);
+            String mime = audioFormat.getString(MediaFormat.KEY_MIME);
+            String ext = (mime != null && mime.contains("opus")) ? ".ogg" : ".m4a";
+            outFile = new File(context.getCacheDir(), "groq_audio_" + System.currentTimeMillis() + ext);
+
+            int muxerFormat = (".ogg".equals(ext))
+                    ? MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG
+                    : MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4;
+
+            muxer = new MediaMuxer(outFile.getAbsolutePath(), muxerFormat);
+            int dstTrack = muxer.addTrack(audioFormat);
+            muxer.start();
+
+            ByteBuffer buffer = ByteBuffer.allocate(256 * 1024);
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+
+            while (true) {
+                info.offset = 0;
+                info.size = extractor.readSampleData(buffer, 0);
+                if (info.size < 0) {
+                    break;
+                }
+                info.presentationTimeUs = extractor.getSampleTime();
+                info.flags = extractor.getSampleFlags();
+                muxer.writeSampleData(dstTrack, buffer, info);
+                extractor.advance();
+            }
+
+            muxer.stop();
+            return outFile;
+        } catch (Exception ignored) {
+            deleteQuietly(outFile);
+            return null;
+        } finally {
+            try {
+                if (muxer != null) muxer.release();
+            } catch (Exception ignored) {}
+            try {
+                if (extractor != null) extractor.release();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private static void deleteQuietly(File f) {
+        if (f != null && f.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        }
     }
 
     private static void writeFormField(DataOutputStream out, String boundary, String name, String value) throws Exception {
