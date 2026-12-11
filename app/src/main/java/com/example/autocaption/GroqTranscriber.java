@@ -51,19 +51,7 @@ public class GroqTranscriber {
             Context context,
             Uri mediaUri,
             String apiKey,
-            String languageHint,
-            Callback callback
-    ) {
-        boolean preferHinglish = (languageHint == null || !"en".equalsIgnoreCase(languageHint.trim()));
-        transcribeUri(context, mediaUri, apiKey, languageHint, preferHinglish, callback);
-    }
-
-    public static void transcribeUri(
-            Context context,
-            Uri mediaUri,
-            String apiKey,
-            String languageHint,
-            boolean preferHinglish,
+            String mode,
             Callback callback
     ) {
         if (apiKey == null || apiKey.trim().isEmpty()) {
@@ -110,19 +98,24 @@ public class GroqTranscriber {
                 conn.setRequestProperty("Authorization", "Bearer " + apiKey.trim());
                 conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
 
+                String safeMode = (mode == null) ? "HINGLISH" : mode.trim().toUpperCase();
+
                 try (DataOutputStream out = new DataOutputStream(conn.getOutputStream())) {
                     writeFormField(out, boundary, "model", MODEL);
                     writeFormField(out, boundary, "response_format", "verbose_json");
 
-                    if (preferHinglish) {
+                    if ("EN".equals(safeMode)) {
+                        writeFormField(out, boundary, "language", "en");
+                    } else if ("HINDI".equals(safeMode)) {
+                        writeFormField(out, boundary, "language", "hi");
+                        writeFormField(out, boundary, "prompt", "आज का दिन बहुत अच्छा है, चलिए शुरू करते हैं।");
+                    } else {
                         writeFormField(
                                 out,
                                 boundary,
                                 "prompt",
                                 "Aaj ka din bahut acha hai, tum kahan ja rahe ho? Sab kuch mast chal raha hai bro!"
                         );
-                    } else if (languageHint != null && !languageHint.trim().isEmpty()) {
-                        writeFormField(out, boundary, "language", languageHint.trim());
                     }
 
                     out.writeBytes("--" + boundary + "\r\n");
