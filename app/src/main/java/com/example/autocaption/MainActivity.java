@@ -4,6 +4,9 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.RectEvaluator;
 import android.animation.ValueAnimator;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Rect;
@@ -22,6 +25,7 @@ import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.BounceInterpolator;
@@ -66,17 +70,63 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private static class ZeemoTemplate {
+        final String name;
+        final String previewText;
+        final String category; // CUSTOM, FEATURED, NAME_CARD, BASIC, HIGHLIGHT
+        final int textColor;
+        final Integer focusColor;
+        final Integer boxBgColor;
+        final boolean boldAll;
+        final boolean italic;
+        final String anim;
+        final String granularity; // WORD_BY_WORD or LINE_BY_LINE
+
+        ZeemoTemplate(
+                String name,
+                String previewText,
+                String category,
+                int textColor,
+                Integer focusColor,
+                Integer boxBgColor,
+                boolean boldAll,
+                boolean italic,
+                String anim,
+                String granularity
+        ) {
+            this.name = name;
+            this.previewText = previewText;
+            this.category = category;
+            this.textColor = textColor;
+            this.focusColor = focusColor;
+            this.boxBgColor = boxBgColor;
+            this.boldAll = boldAll;
+            this.italic = italic;
+            this.anim = anim;
+            this.granularity = granularity;
+        }
+    }
+
     private VideoView videoView;
     private TextView tvCaption;
     private TextView tvTime;
     private TextView tvSelectionStatus;
     private TextView tvVoiceHint;
+    private TextView tvTimelineSummary;
+    private TextView tvActiveTemplateBadge;
     private TextView tvIconLangLabel;
     private TextView tvIconEmojiLabel;
+    private TextView tvSheetSpokenLang;
+    private TextView tvSheetTranslateMode;
+    private TextView tvCardEmojiStatus;
+    private TextView tvCardGranularity;
     private LinearLayout timelineListContainer;
+    private LinearLayout timelineBlocksRow;
+    private LinearLayout templateGridContainer;
 
     private View editorPanel;
     private View bottomBar;
+    private View panelAiCaptionsSheet;
     private View panelCaptionInput;
     private View panelHighlight;
     private View panelColour;
@@ -111,6 +161,9 @@ public class MainActivity extends AppCompatActivity {
     private Button btnHighlight;
     private Button btnClearStyle;
     private Button btnAddFont;
+    private Button btnExportCaption;
+    private Button btnCloseAiSheet;
+    private Button btnRunAiRecognize;
     private ImageButton btnPlayPause;
 
     private float dX = 0f;
@@ -118,16 +171,28 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean isEmojiOn = true;
     private int langModeIndex = 0; // 0 = HINGLISH, 1 = HINDI, 2 = EN
+    private int translateModeIndex = 0; // 0 = OFF, 1 = HINGLISH, 2 = HINDI, 3 = EN
+    private String activeCategoryTab = "ALL";
+    private String activeTemplateName = "THE BRIGHT";
+    private Integer activeBoxBg = null;
+    private int activeBaseColor = Color.WHITE;
+    private Integer activeFocusColor = Color.parseColor("#FFFF00");
+    private boolean activeBoldAll = true;
+    private boolean activeItalic = false;
+
     private boolean isSyncingText = false;
     private boolean isGeneratingAutoCc = false;
     private Uri selectedVideoUri = null;
+    private long videoDurationMs = 0L;
     private String baseCaptionText = "aaj ka din mere liye bahut jada acch h";
     private String currentAnim = "POP";
     private String currentTemplate = "WORD_BY_WORD";
     private Typeface currentFont = Typeface.DEFAULT;
+
     private final List<CharStyle> charStyles = new ArrayList<>();
     private final List<CaptionSegment> captionSegments = new ArrayList<>();
     private final List<GroqTranscriber.SegmentResult> lastRawSegments = new ArrayList<>();
+    private final List<ZeemoTemplate> allTemplates = new ArrayList<>();
     private CaptionSegment activeSegment = null;
     private ValueAnimator wipeAnimator;
 
@@ -137,7 +202,8 @@ public class MainActivity extends AppCompatActivity {
         public void run() {
             if (videoView != null && tvTime != null && tvCaption != null) {
                 long currentPos = Math.max(0L, videoView.getCurrentPosition());
-                tvTime.setText(String.format(Locale.US, "%.1fs", currentPos / 1000f));
+                long dur = Math.max(videoDurationMs, Math.max(0L, videoView.getDuration()));
+                tvTime.setText(formatClock(currentPos) + "/" + formatClock(dur));
                 syncCaptionWithTime(currentPos);
             }
             handler.postDelayed(this, 100);
@@ -167,9 +233,7 @@ public class MainActivity extends AppCompatActivity {
                         String spokenText = matches.get(0).trim();
                         if (!spokenText.isEmpty()) {
                             setBothTextInputs(spokenText);
-                            charStyles.clear();
-                            syncCharStylesLength(baseCaptionText.length());
-                            applySmartFocusHighlight(baseCaptionText, true);
+                            applyActiveTemplateStyleToText(baseCaptionText);
                             renderSpannedCaption();
                             updateSelectionStatus();
                             playSelectedAnimation();
@@ -184,69 +248,29 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        videoView = findViewById(R.id.videoView);
-        tvCaption = findViewById(R.id.tvCaption);
-        tvTime = findViewById(R.id.tvTime);
-        tvSelectionStatus = findViewById(R.id.tvSelectionStatus);
-        tvVoiceHint = findViewById(R.id.tvVoiceHint);
-        tvIconLangLabel = findViewById(R.id.tvIconLangLabel);
-        tvIconEmojiLabel = findViewById(R.id.tvIconEmojiLabel);
-        timelineListContainer = findViewById(R.id.timelineListContainer);
-
-        editorPanel = findViewById(R.id.editorPanel);
-        bottomBar = findViewById(R.id.bottomBar);
-        panelCaptionInput = findViewById(R.id.panelCaptionInput);
-        panelHighlight = findViewById(R.id.panelHighlight);
-        panelColour = findViewById(R.id.panelColour);
-        panelFont = findViewById(R.id.panelFont);
-        panelAnimation = findViewById(R.id.panelAnimation);
-        panelTemplate = findViewById(getResources().getIdentifier("panelTemplate", "id", getPackageName()));
-
-        iconPickVideo = findViewById(R.id.iconPickVideo);
-        iconCaptionText = findViewById(R.id.iconCaptionText);
-        iconAutoCaption = findViewById(R.id.iconAutoCaption);
-        iconVoiceMic = findViewById(R.id.iconVoiceMic);
-        iconLang = findViewById(R.id.iconLang);
-        iconHighlight = findViewById(R.id.iconHighlight);
-        iconColour = findViewById(R.id.iconColour);
-        iconFont = findViewById(R.id.iconFont);
-        iconAnim = findViewById(R.id.iconAnim);
-        iconEmoji = findViewById(R.id.iconEmoji);
-        iconTemplate = findViewById(getResources().getIdentifier("iconTemplate", "id", getPackageName()));
-
-        etCaptionInput = findViewById(R.id.etCaptionInput);
-        etStyleText = findViewById(R.id.etStyleText);
-        etStartSec = findViewById(R.id.etStartSec);
-        etEndSec = findViewById(R.id.etEndSec);
-        btnApplyCaption = findViewById(R.id.btnApplyCaption);
-        btnAddTimelineLine = findViewById(R.id.btnAddTimelineLine);
-        btnSelectWord = findViewById(R.id.btnSelectWord);
-        btnSelectAll = findViewById(R.id.btnSelectAll);
-        btnClearSel = findViewById(R.id.btnClearSel);
-        btnBold = findViewById(R.id.btnBold);
-        btnHighlight = findViewById(R.id.btnHighlight);
-        btnClearStyle = findViewById(R.id.btnClearStyle);
-        btnAddFont = findViewById(R.id.btnAddFont);
-        btnPlayPause = findViewById(R.id.btnPlayPause);
-
+        bindViews();
+        initTemplatesCatalog();
         setupVideoListeners();
 
         baseCaptionText = etCaptionInput.getText().toString();
         setBothTextInputs(baseCaptionText);
-        syncCharStylesLength(baseCaptionText.length());
-        applySmartFocusHighlight(baseCaptionText, true);
-        tvCaption.setTypeface(currentFont);
+        applyActiveTemplateStyleToText(baseCaptionText);
         updateLanguageLabels();
+        updateSheetLabels();
+        updateBadgeLabels();
         bringControlsToFront();
         renderSpannedCaption();
         updateSelectionStatus();
 
         captionSegments.add(new CaptionSegment(baseCaptionText, 0L, 300000L));
         refreshTimelineUI();
+        renderTemplateGrid();
 
         setupDockIcons();
-        setupTemplateButtons();
+        setupAiSheetControls();
+        setupCategoryAndAnimationButtons();
         setupSelectionButtons();
+        setupExportButton();
 
         TextWatcher sharedWatcher = new TextWatcher() {
             @Override
@@ -288,8 +312,7 @@ public class MainActivity extends AppCompatActivity {
                 captionSegments.clear();
                 captionSegments.add(new CaptionSegment(entered, range[0], range[1]));
                 refreshTimelineUI();
-                syncCharStylesLength(baseCaptionText.length());
-                applySmartFocusHighlight(baseCaptionText, true);
+                applyActiveTemplateStyleToText(baseCaptionText);
                 renderSpannedCaption();
                 playSelectedAnimation();
             }
@@ -324,7 +347,6 @@ public class MainActivity extends AppCompatActivity {
 
         setupColorButtons();
         setupFontButtons();
-        setupAnimationButtons();
 
         btnPlayPause.setOnClickListener(v -> {
             if (videoView.isPlaying()) {
@@ -341,10 +363,407 @@ public class MainActivity extends AppCompatActivity {
         handler.post(timeUpdater);
     }
 
+    private void bindViews() {
+        videoView = findViewById(R.id.videoView);
+        tvCaption = findViewById(R.id.tvCaption);
+        tvTime = findViewById(R.id.tvTime);
+        tvSelectionStatus = findViewById(R.id.tvSelectionStatus);
+        tvVoiceHint = findViewById(R.id.tvVoiceHint);
+        tvTimelineSummary = findViewById(R.id.tvTimelineSummary);
+        tvActiveTemplateBadge = findViewById(R.id.tvActiveTemplateBadge);
+        tvIconLangLabel = findViewById(R.id.tvIconLangLabel);
+        tvIconEmojiLabel = findViewById(R.id.tvIconEmojiLabel);
+        tvSheetSpokenLang = findViewById(R.id.tvSheetSpokenLang);
+        tvSheetTranslateMode = findViewById(R.id.tvSheetTranslateMode);
+        tvCardEmojiStatus = findViewById(R.id.tvCardEmojiStatus);
+        tvCardGranularity = findViewById(R.id.tvCardGranularity);
+        timelineListContainer = findViewById(R.id.timelineListContainer);
+        timelineBlocksRow = findViewById(R.id.timelineBlocksRow);
+        templateGridContainer = findViewById(R.id.templateGridContainer);
+
+        editorPanel = findViewById(R.id.editorPanel);
+        bottomBar = findViewById(R.id.bottomBar);
+        panelAiCaptionsSheet = findViewById(R.id.panelAiCaptionsSheet);
+        panelCaptionInput = findViewById(R.id.panelCaptionInput);
+        panelHighlight = findViewById(R.id.panelHighlight);
+        panelColour = findViewById(R.id.panelColour);
+        panelFont = findViewById(R.id.panelFont);
+        panelAnimation = findViewById(R.id.panelAnimation);
+        panelTemplate = findViewById(R.id.panelTemplate);
+
+        iconPickVideo = findViewById(R.id.iconPickVideo);
+        iconCaptionText = findViewById(R.id.iconCaptionText);
+        iconAutoCaption = findViewById(R.id.iconAutoCaption);
+        iconVoiceMic = findViewById(R.id.iconVoiceMic);
+        iconLang = findViewById(R.id.iconLang);
+        iconHighlight = findViewById(R.id.iconHighlight);
+        iconColour = findViewById(R.id.iconColour);
+        iconFont = findViewById(R.id.iconFont);
+        iconAnim = findViewById(R.id.iconAnim);
+        iconEmoji = findViewById(R.id.iconEmoji);
+        iconTemplate = findViewById(R.id.iconTemplate);
+
+        etCaptionInput = findViewById(R.id.etCaptionInput);
+        etStyleText = findViewById(R.id.etStyleText);
+        etStartSec = findViewById(R.id.etStartSec);
+        etEndSec = findViewById(R.id.etEndSec);
+        btnApplyCaption = findViewById(R.id.btnApplyCaption);
+        btnAddTimelineLine = findViewById(R.id.btnAddTimelineLine);
+        btnSelectWord = findViewById(R.id.btnSelectWord);
+        btnSelectAll = findViewById(R.id.btnSelectAll);
+        btnClearSel = findViewById(R.id.btnClearSel);
+        btnBold = findViewById(R.id.btnBold);
+        btnHighlight = findViewById(R.id.btnHighlight);
+        btnClearStyle = findViewById(R.id.btnClearStyle);
+        btnAddFont = findViewById(R.id.btnAddFont);
+        btnExportCaption = findViewById(R.id.btnExportCaption);
+        btnCloseAiSheet = findViewById(R.id.btnCloseAiSheet);
+        btnRunAiRecognize = findViewById(R.id.btnRunAiRecognize);
+        btnPlayPause = findViewById(R.id.btnPlayPause);
+    }
+
+    private void initTemplatesCatalog() {
+        allTemplates.clear();
+        allTemplates.add(new ZeemoTemplate(
+                "THE BRIGHT", "the bright", "FEATURED",
+                Color.WHITE, Color.parseColor("#38BDF8"), null,
+                true, false, "POP", "WORD_BY_WORD"
+        ));
+        allTemplates.add(new ZeemoTemplate(
+                "THR BRIGHT", "THR BRIGHT", "FEATURED",
+                Color.WHITE, Color.parseColor("#00FFFF"), Color.parseColor("#CC111827"),
+                true, false, "ZOOM", "WORD_BY_WORD"
+        ));
+        allTemplates.add(new ZeemoTemplate(
+                "IN SUNSHINE", "IN SUNSHINE", "HIGHLIGHT",
+                Color.WHITE, Color.parseColor("#FF3B30"), Color.parseColor("#CC18122B"),
+                true, true, "POP", "WORD_BY_WORD"
+        ));
+        allTemplates.add(new ZeemoTemplate(
+                "THE BRIGHT NIGHT SKY", "THE BRIGHT\nNIGHT SKY", "NAME_CARD",
+                Color.WHITE, Color.parseColor("#FF2D55"), Color.parseColor("#CC0F172A"),
+                true, false, "SLIDE_UP", "LINE_BY_LINE"
+        ));
+        allTemplates.add(new ZeemoTemplate(
+                "BRIGHT NIGHT SKY", "The bright\nnight sky", "BASIC",
+                Color.WHITE, Color.parseColor("#A855F7"), Color.parseColor("#CC1E1B4B"),
+                false, false, "FADE", "LINE_BY_LINE"
+        ));
+        allTemplates.add(new ZeemoTemplate(
+                "NIGHT GLOW", "NIGHT", "HIGHLIGHT",
+                Color.parseColor("#00FFFF"), Color.parseColor("#FFFF00"), Color.parseColor("#CC090D16"),
+                true, true, "PULSE", "WORD_BY_WORD"
+        ));
+        allTemplates.add(new ZeemoTemplate(
+                "THE BRIGHT NIG", "THE BRIGHT\nNIG", "HIGHLIGHT",
+                Color.BLACK, Color.BLACK, Color.parseColor("#FFD60A"),
+                true, false, "BOUNCE", "WORD_BY_WORD"
+        ));
+        allTemplates.add(new ZeemoTemplate(
+                "LOOKED SO CALM", "looked so calm", "CUSTOM",
+                Color.parseColor("#FFD60A"), Color.parseColor("#FF8800"), Color.parseColor("#BB121212"),
+                true, true, "SLIDE_WIPE", "LINE_BY_LINE"
+        ));
+        allTemplates.add(new ZeemoTemplate(
+                "FOR HOURS", "FOR HOURS", "BASIC",
+                Color.WHITE, Color.parseColor("#34C759"), Color.parseColor("#BB111827"),
+                true, true, "SHAKE", "WORD_BY_WORD"
+        ));
+        allTemplates.add(new ZeemoTemplate(
+                "SUNSET IN THE OCEAN", "SUNSET IN\nTHE OCEAN", "NAME_CARD",
+                Color.WHITE, Color.parseColor("#FF8800"), Color.parseColor("#CC1F2937"),
+                true, false, "SLIDE_LEFT", "LINE_BY_LINE"
+        ));
+    }
+
+    private void renderTemplateGrid() {
+        if (templateGridContainer == null) return;
+        templateGridContainer.removeAllViews();
+
+        List<ZeemoTemplate> filtered = new ArrayList<>();
+        for (ZeemoTemplate t : allTemplates) {
+            if ("ALL".equals(activeCategoryTab) || activeCategoryTab.equals(t.category)) {
+                filtered.add(t);
+            }
+        }
+        if (filtered.isEmpty()) {
+            filtered.addAll(allTemplates);
+        }
+
+        LinearLayout currentRow = null;
+        for (int i = 0; i < filtered.size(); i++) {
+            if (i % 3 == 0) {
+                currentRow = new LinearLayout(this);
+                currentRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+                rowLp.setMargins(0, 0, 0, 8);
+                currentRow.setLayoutParams(rowLp);
+                templateGridContainer.addView(currentRow);
+            }
+
+            ZeemoTemplate tpl = filtered.get(i);
+            TextView card = new TextView(this);
+            card.setText(tpl.previewText);
+            card.setGravity(Gravity.CENTER);
+            card.setMinHeight(dpToPx(64));
+            card.setPadding(dpToPx(6), dpToPx(8), dpToPx(6), dpToPx(8));
+            card.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+
+            int cardBg = (tpl.boxBgColor != null) ? tpl.boxBgColor : Color.parseColor("#201D2E");
+            card.setBackgroundColor(cardBg);
+            card.setTextColor(tpl.focusColor != null ? tpl.focusColor : tpl.textColor);
+            int styleFlags = (tpl.boldAll ? Typeface.BOLD : Typeface.NORMAL)
+                    | (tpl.italic ? Typeface.ITALIC : Typeface.NORMAL);
+            card.setTypeface(currentFont, styleFlags);
+
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+            );
+            if (i % 3 != 0) {
+                cardLp.setMargins(dpToPx(6), 0, 0, 0);
+            }
+            card.setLayoutParams(cardLp);
+
+            card.setOnClickListener(v -> applyZeemoTemplate(tpl));
+            currentRow.addView(card);
+        }
+    }
+
+    private void applyZeemoTemplate(ZeemoTemplate tpl) {
+        activeTemplateName = tpl.name;
+        activeBaseColor = tpl.textColor;
+        activeFocusColor = tpl.focusColor;
+        activeBoxBg = tpl.boxBgColor;
+        activeBoldAll = tpl.boldAll;
+        activeItalic = tpl.italic;
+        currentAnim = tpl.anim;
+        currentTemplate = tpl.granularity;
+
+        if (tpl.italic) {
+            currentFont = Typeface.create(currentFont, Typeface.ITALIC);
+        } else if (tpl.boldAll) {
+            currentFont = Typeface.create(currentFont, Typeface.BOLD);
+        }
+        tvCaption.setTypeface(currentFont);
+
+        if (!lastRawSegments.isEmpty()) {
+            rebuildSegmentsFromRaw();
+        } else {
+            applyActiveTemplateStyleToText(baseCaptionText);
+            renderSpannedCaption();
+            tvCaption.setVisibility(View.VISIBLE);
+            tvCaption.bringToFront();
+            playSelectedAnimation();
+        }
+
+        updateSheetLabels();
+        updateBadgeLabels();
+        Toast.makeText(this, "Template: " + tpl.name, Toast.LENGTH_SHORT).show();
+    }
+
+    private void applyActiveTemplateStyleToText(String text) {
+        syncCharStylesLength(text.length());
+        for (CharStyle cs : charStyles) {
+            cs.bold = activeBoldAll;
+            cs.bg = false;
+            cs.color = activeBaseColor;
+        }
+        if (text.isEmpty()) return;
+
+        int bestStart = -1;
+        int bestEnd = -1;
+        int bestLen = 0;
+
+        int i = 0;
+        int n = text.length();
+        while (i < n) {
+            while (i < n && Character.isWhitespace(text.charAt(i))) i++;
+            int start = i;
+            while (i < n && !Character.isWhitespace(text.charAt(i))) i++;
+            int end = i;
+            int len = end - start;
+            if (len >= 2 && len > bestLen) {
+                bestLen = len;
+                bestStart = start;
+                bestEnd = end;
+            }
+        }
+
+        if (bestStart >= 0 && bestEnd > bestStart && activeFocusColor != null) {
+            for (int k = bestStart; k < bestEnd; k++) {
+                charStyles.get(k).bold = true;
+                charStyles.get(k).color = activeFocusColor;
+            }
+        }
+    }
+
+    private void setupCategoryAndAnimationButtons() {
+        bindCategoryBtn(R.id.btnCatCustom, "CUSTOM");
+        bindCategoryBtn(R.id.btnCatFeatured, "FEATURED");
+        bindCategoryBtn(R.id.btnCatAll, "ALL");
+        bindCategoryBtn(R.id.btnCatNameCard, "NAME_CARD");
+        bindCategoryBtn(R.id.btnCatBasic, "BASIC");
+        bindCategoryBtn(R.id.btnCatHighlight, "HIGHLIGHT");
+
+        bindAnim(R.id.btnAnimNone, "NONE");
+        bindAnim(R.id.btnAnimPop, "POP");
+        bindAnim(R.id.btnAnimSlideUp, "SLIDE_UP");
+        bindAnim(R.id.btnAnimSlideWipe, "SLIDE_WIPE");
+        bindAnim(R.id.btnAnimSlideLeft, "SLIDE_LEFT");
+        bindAnim(R.id.btnAnimSlideRight, "SLIDE_RIGHT");
+        bindAnim(R.id.btnAnimFade, "FADE");
+        bindAnim(R.id.btnAnimBounce, "BOUNCE");
+        bindAnim(R.id.btnAnimShake, "SHAKE");
+        bindAnim(R.id.btnAnimZoom, "ZOOM");
+        bindAnim(R.id.btnAnimPulse, "PULSE");
+    }
+
+    private void bindCategoryBtn(int btnId, String catCode) {
+        Button btn = findViewById(btnId);
+        if (btn != null) {
+            btn.setOnClickListener(v -> {
+                activeCategoryTab = catCode;
+                renderTemplateGrid();
+            });
+        }
+    }
+
+    private void setupAiSheetControls() {
+        if (btnCloseAiSheet != null) {
+            btnCloseAiSheet.setOnClickListener(v -> {
+                if (panelAiCaptionsSheet != null) panelAiCaptionsSheet.setVisibility(View.GONE);
+                if (editorPanel != null) editorPanel.setVisibility(View.GONE);
+            });
+        }
+
+        View rowLang = findViewById(R.id.rowSpokenLang);
+        if (rowLang != null) {
+            rowLang.setOnClickListener(v -> {
+                langModeIndex = (langModeIndex + 1) % 3;
+                updateLanguageLabels();
+                updateSheetLabels();
+            });
+        }
+
+        View rowTrans = findViewById(R.id.rowTranslateMode);
+        if (rowTrans != null) {
+            rowTrans.setOnClickListener(v -> {
+                translateModeIndex = (translateModeIndex + 1) % 4;
+                updateSheetLabels();
+            });
+        }
+
+        View cardEmojis = findViewById(R.id.cardAiEmojis);
+        if (cardEmojis != null) {
+            cardEmojis.setOnClickListener(v -> {
+                isEmojiOn = !isEmojiOn;
+                if (tvIconEmojiLabel != null) {
+                    tvIconEmojiLabel.setText(isEmojiOn ? "Emoji On" : "Emoji Off");
+                }
+                updateSheetLabels();
+                renderSpannedCaption();
+            });
+        }
+
+        View cardGran = findViewById(R.id.cardAiGranularity);
+        if (cardGran != null) {
+            cardGran.setOnClickListener(v -> {
+                currentTemplate = "WORD_BY_WORD".equals(currentTemplate) ? "LINE_BY_LINE" : "WORD_BY_WORD";
+                if (!lastRawSegments.isEmpty()) {
+                    rebuildSegmentsFromRaw();
+                }
+                updateSheetLabels();
+                updateBadgeLabels();
+            });
+        }
+
+        if (btnRunAiRecognize != null) {
+            btnRunAiRecognize.setOnClickListener(v -> startGroqAutoCaption());
+        }
+    }
+
+    private void setupExportButton() {
+        if (btnExportCaption != null) {
+            btnExportCaption.setOnClickListener(v -> {
+                StringBuilder srt = new StringBuilder();
+                for (int i = 0; i < captionSegments.size(); i++) {
+                    CaptionSegment seg = captionSegments.get(i);
+                    srt.append(i + 1).append("\n")
+                            .append(formatSrtTime(seg.startMs)).append(" --> ").append(formatSrtTime(seg.endMs)).append("\n")
+                            .append(seg.text).append("\n\n");
+                }
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("Zeemo Captions SRT", srt.toString()));
+                }
+                Toast.makeText(
+                        this,
+                        captionSegments.size() + " captions SRT clipboard mein copy ho gaye!",
+                        Toast.LENGTH_LONG
+                ).show();
+            });
+        }
+    }
+
+    private String formatSrtTime(long ms) {
+        long totalSec = Math.max(0L, ms / 1000L);
+        long millis = Math.max(0L, ms % 1000L);
+        long hrs = totalSec / 3600L;
+        long mins = (totalSec % 3600L) / 60L;
+        long secs = totalSec % 60L;
+        return String.format(Locale.US, "%02d:%02d:%02d,%03d", hrs, mins, secs, millis);
+    }
+
+    private String formatClock(long ms) {
+        long totalSec = Math.max(0L, ms / 1000L);
+        long mins = totalSec / 60L;
+        long secs = totalSec % 60L;
+        return String.format(Locale.US, "%02d:%02d", mins, secs);
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    private void updateSheetLabels() {
+        String langText = "HINDI".equals(getCurrentLangMode()) ? "Hindi >"
+                : ("EN".equals(getCurrentLangMode()) ? "English >" : "Hinglish >");
+        if (tvSheetSpokenLang != null) tvSheetSpokenLang.setText(langText);
+
+        String transText = "No Translation >";
+        if (translateModeIndex == 1) transText = "Hinglish >";
+        else if (translateModeIndex == 2) transText = "Hindi >";
+        else if (translateModeIndex == 3) transText = "English >";
+        if (tvSheetTranslateMode != null) tvSheetTranslateMode.setText(transText);
+
+        if (tvCardEmojiStatus != null) {
+            tvCardEmojiStatus.setText(isEmojiOn ? "Emojis: ON" : "Emojis: OFF");
+        }
+        if (tvCardGranularity != null) {
+            tvCardGranularity.setText("WORD_BY_WORD".equals(currentTemplate) ? "Mode: Word by Word" : "Mode: Line by Line");
+        }
+    }
+
+    private void updateBadgeLabels() {
+        if (tvActiveTemplateBadge != null) {
+            tvActiveTemplateBadge.setText("Style: " + activeTemplateName);
+        }
+        if (tvTimelineSummary != null) {
+            tvTimelineSummary.setText(captionSegments.size() + " blocks • "
+                    + ("WORD_BY_WORD".equals(currentTemplate) ? "Word" : "Line"));
+        }
+    }
+
     private void setupVideoListeners() {
         if (videoView == null) return;
         videoView.setOnPreparedListener(mp -> {
             mp.setLooping(false);
+            videoDurationMs = Math.max(0L, mp.getDuration());
             bringControlsToFront();
         });
         videoView.setOnCompletionListener(mp -> {
@@ -399,52 +818,6 @@ public class MainActivity extends AppCompatActivity {
         return "⚡";
     }
 
-    private void applySmartFocusHighlight(String text, boolean withBackground) {
-        syncCharStylesLength(text.length());
-        for (CharStyle cs : charStyles) {
-            cs.bold = false;
-            cs.bg = false;
-            cs.color = null;
-        }
-        if (text.isEmpty()) return;
-
-        int bestStart = -1;
-        int bestEnd = -1;
-        int bestLen = 0;
-
-        int i = 0;
-        int n = text.length();
-        while (i < n) {
-            while (i < n && Character.isWhitespace(text.charAt(i))) i++;
-            int start = i;
-            while (i < n && !Character.isWhitespace(text.charAt(i))) i++;
-            int end = i;
-            int len = end - start;
-            if (len >= 2 && len > bestLen) {
-                bestLen = len;
-                bestStart = start;
-                bestEnd = end;
-            }
-        }
-
-        if (bestStart >= 0 && bestEnd > bestStart) {
-            for (int k = bestStart; k < bestEnd; k++) {
-                charStyles.get(k).bold = true;
-                charStyles.get(k).color = Color.parseColor("#FFFF00");
-                if (withBackground) {
-                    charStyles.get(k).bg = true;
-                }
-            }
-        } else {
-            for (int k = 0; k < n; k++) {
-                if (!Character.isWhitespace(text.charAt(k))) {
-                    charStyles.get(k).bold = true;
-                    charStyles.get(k).color = Color.parseColor("#FFFF00");
-                }
-            }
-        }
-    }
-
     private void rebuildSegmentsFromRaw() {
         if (lastRawSegments.isEmpty()) return;
         captionSegments.clear();
@@ -458,11 +831,11 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (validWords.isEmpty()) continue;
 
-                long totalDur = Math.max(600L, seg.endMs - seg.startMs);
+                long totalDur = Math.max(500L, seg.endMs - seg.startMs);
                 long step = totalDur / validWords.size();
                 for (int wIdx = 0; wIdx < validWords.size(); wIdx++) {
                     long wStart = seg.startMs + (wIdx * step);
-                    long wEnd = (wIdx == validWords.size() - 1) ? seg.endMs : (wStart + Math.max(250L, step));
+                    long wEnd = (wIdx == validWords.size() - 1) ? seg.endMs : (wStart + Math.max(220L, step));
                     captionSegments.add(new CaptionSegment(validWords.get(wIdx), wStart, wEnd));
                 }
             }
@@ -473,42 +846,16 @@ public class MainActivity extends AppCompatActivity {
         }
 
         refreshTimelineUI();
+        updateBadgeLabels();
         if (!captionSegments.isEmpty()) {
             CaptionSegment first = captionSegments.get(0);
             activeSegment = first;
             baseCaptionText = first.text;
-            applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate) || "WORD_BY_WORD".equals(currentTemplate));
+            applyActiveTemplateStyleToText(baseCaptionText);
             renderSpannedCaption();
             tvCaption.setVisibility(View.VISIBLE);
             tvCaption.bringToFront();
             playSelectedAnimation();
-        }
-    }
-
-    private void setupTemplateButtons() {
-        bindTemplate("btnTplLineByLine", "LINE_BY_LINE", "SLIDE_UP");
-        bindTemplate("btnTplWordByWord", "WORD_BY_WORD", "POP");
-        bindTemplate("btnTplFocusBox", "FOCUS_BOX", "ZOOM");
-        bindTemplate("btnTplPopBold", "POP_BOLD", "BOUNCE");
-    }
-
-    private void bindTemplate(String btnName, String templateCode, String animCode) {
-        int id = getResources().getIdentifier(btnName, "id", getPackageName());
-        if (id == 0) return;
-        Button btn = findViewById(id);
-        if (btn != null) {
-            btn.setOnClickListener(v -> {
-                currentTemplate = templateCode;
-                currentAnim = animCode;
-                if (!lastRawSegments.isEmpty()) {
-                    rebuildSegmentsFromRaw();
-                } else {
-                    applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate) || "WORD_BY_WORD".equals(currentTemplate));
-                    renderSpannedCaption();
-                    playSelectedAnimation();
-                }
-                Toast.makeText(this, "Template applied: " + templateCode, Toast.LENGTH_SHORT).show();
-            });
         }
     }
 
@@ -534,43 +881,73 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void refreshTimelineUI() {
-        if (timelineListContainer == null) return;
-        timelineListContainer.removeAllViews();
+        if (timelineListContainer != null) {
+            timelineListContainer.removeAllViews();
+        }
+        if (timelineBlocksRow != null) {
+            timelineBlocksRow.removeAllViews();
+        }
 
         for (int i = 0; i < captionSegments.size(); i++) {
             CaptionSegment seg = captionSegments.get(i);
-            TextView row = new TextView(this);
-            String label = String.format(Locale.US, "#%d [%.1fs - %.1fs]: %s",
-                    i + 1, seg.startMs / 1000f, seg.endMs / 1000f, seg.text);
-            row.setText(label);
-            row.setTextColor(Color.WHITE);
-            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            row.setBackgroundColor(Color.parseColor("#2A2A2A"));
-            row.setPadding(8, 6, 8, 6);
 
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-            );
-            lp.setMargins(0, 0, 0, 4);
-            row.setLayoutParams(lp);
+            if (timelineBlocksRow != null) {
+                TextView pill = new TextView(this);
+                pill.setText(seg.text);
+                pill.setSingleLine(true);
+                pill.setTextColor(Color.WHITE);
+                pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+                pill.setTypeface(Typeface.DEFAULT_BOLD);
+                pill.setBackgroundColor(Color.parseColor("#7C3AED"));
+                pill.setPadding(dpToPx(8), dpToPx(4), dpToPx(8), dpToPx(4));
 
-            row.setOnClickListener(v -> {
-                setBothTextInputs(seg.text);
-                if (etStartSec != null) etStartSec.setText(String.format(Locale.US, "%.1f", seg.startMs / 1000f));
-                if (etEndSec != null) etEndSec.setText(String.format(Locale.US, "%.1f", seg.endMs / 1000f));
-                if (videoView != null) {
-                    videoView.seekTo((int) seg.startMs);
-                }
-                applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate) || "WORD_BY_WORD".equals(currentTemplate));
-                renderSpannedCaption();
-                tvCaption.setVisibility(View.VISIBLE);
-                tvCaption.bringToFront();
-                playSelectedAnimation();
-            });
+                LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+                pillLp.setMargins(0, 0, dpToPx(6), 0);
+                pill.setLayoutParams(pillLp);
 
-            timelineListContainer.addView(row);
+                pill.setOnClickListener(v -> jumpToSegment(seg));
+                timelineBlocksRow.addView(pill);
+            }
+
+            if (timelineListContainer != null) {
+                TextView row = new TextView(this);
+                String label = String.format(Locale.US, "#%d [%.1fs - %.1fs]: %s",
+                        i + 1, seg.startMs / 1000f, seg.endMs / 1000f, seg.text);
+                row.setText(label);
+                row.setTextColor(Color.WHITE);
+                row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                row.setBackgroundColor(Color.parseColor("#201D2E"));
+                row.setPadding(8, 6, 8, 6);
+
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+                lp.setMargins(0, 0, 0, 4);
+                row.setLayoutParams(lp);
+
+                row.setOnClickListener(v -> jumpToSegment(seg));
+                timelineListContainer.addView(row);
+            }
         }
+        updateBadgeLabels();
+    }
+
+    private void jumpToSegment(CaptionSegment seg) {
+        setBothTextInputs(seg.text);
+        if (etStartSec != null) etStartSec.setText(String.format(Locale.US, "%.1f", seg.startMs / 1000f));
+        if (etEndSec != null) etEndSec.setText(String.format(Locale.US, "%.1f", seg.endMs / 1000f));
+        if (videoView != null) {
+            videoView.seekTo((int) seg.startMs);
+        }
+        applyActiveTemplateStyleToText(baseCaptionText);
+        renderSpannedCaption();
+        tvCaption.setVisibility(View.VISIBLE);
+        tvCaption.bringToFront();
+        playSelectedAnimation();
     }
 
     private void syncCaptionWithTime(long currentPos) {
@@ -588,7 +965,7 @@ public class MainActivity extends AppCompatActivity {
             if (activeSegment != matched) {
                 activeSegment = matched;
                 baseCaptionText = matched.text;
-                applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate) || "WORD_BY_WORD".equals(currentTemplate));
+                applyActiveTemplateStyleToText(baseCaptionText);
                 renderSpannedCaption();
                 playSelectedAnimation();
             }
@@ -619,6 +996,66 @@ public class MainActivity extends AppCompatActivity {
         return etCaptionInput;
     }
 
+    private void startGroqAutoCaption() {
+        if (isGeneratingAutoCc) {
+            Toast.makeText(this, "Auto CC pehle se chal raha hai...", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (selectedVideoUri == null) {
+            Toast.makeText(this, "Pehle Video icon se video chunein", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        String apiKey = BuildConfig.GROQ_API_KEY;
+        String langMode = getCurrentLangMode();
+
+        isGeneratingAutoCc = true;
+        Toast.makeText(this, "Audio nikaal kar captions ban rahe hain...", Toast.LENGTH_SHORT).show();
+
+        GroqTranscriber.transcribeUri(
+                this,
+                selectedVideoUri,
+                apiKey,
+                langMode,
+                new GroqTranscriber.Callback() {
+                    @Override
+                    public void onSuccess(List<GroqTranscriber.SegmentResult> segments) {
+                        runOnUiThread(() -> {
+                            isGeneratingAutoCc = false;
+
+                            lastRawSegments.clear();
+                            lastRawSegments.addAll(segments);
+                            rebuildSegmentsFromRaw();
+
+                            if (panelAiCaptionsSheet != null) panelAiCaptionsSheet.setVisibility(View.GONE);
+                            if (editorPanel != null) editorPanel.setVisibility(View.GONE);
+
+                            if (videoView != null) {
+                                videoView.seekTo(0);
+                                if (!videoView.isPlaying()) {
+                                    videoView.start();
+                                    btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
+                                }
+                            }
+                            Toast.makeText(
+                                    MainActivity.this,
+                                    captionSegments.size() + " captions ready!",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+                        });
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        runOnUiThread(() -> {
+                            isGeneratingAutoCc = false;
+                            Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                        });
+                    }
+                }
+        );
+    }
+
     private void setupDockIcons() {
         iconPickVideo.setOnClickListener(v -> {
             highlightDockIcon(v);
@@ -633,66 +1070,15 @@ public class MainActivity extends AppCompatActivity {
         if (iconTemplate != null) {
             iconTemplate.setOnClickListener(v -> {
                 highlightDockIcon(v);
+                renderTemplateGrid();
                 toggleSubPanel(panelTemplate);
             });
         }
 
         iconAutoCaption.setOnClickListener(v -> {
             highlightDockIcon(v);
-            if (isGeneratingAutoCc) {
-                Toast.makeText(this, "Auto CC pehle se chal raha hai...", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            if (selectedVideoUri == null) {
-                Toast.makeText(this, "Pehle video icon se video chunein", Toast.LENGTH_SHORT).show();
-                return;
-            }
-
-            String apiKey = BuildConfig.GROQ_API_KEY;
-            String langMode = getCurrentLangMode();
-
-            isGeneratingAutoCc = true;
-            Toast.makeText(this, "Audio nikaal kar captions ban rahe hain...", Toast.LENGTH_SHORT).show();
-
-            GroqTranscriber.transcribeUri(
-                    this,
-                    selectedVideoUri,
-                    apiKey,
-                    langMode,
-                    new GroqTranscriber.Callback() {
-                        @Override
-                        public void onSuccess(List<GroqTranscriber.SegmentResult> segments) {
-                            runOnUiThread(() -> {
-                                isGeneratingAutoCc = false;
-
-                                lastRawSegments.clear();
-                                lastRawSegments.addAll(segments);
-                                rebuildSegmentsFromRaw();
-
-                                if (videoView != null) {
-                                    videoView.seekTo(0);
-                                    if (!videoView.isPlaying()) {
-                                        videoView.start();
-                                        btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
-                                    }
-                                }
-                                Toast.makeText(
-                                        MainActivity.this,
-                                        captionSegments.size() + " captions ready!",
-                                        Toast.LENGTH_SHORT
-                                ).show();
-                            });
-                        }
-
-                        @Override
-                        public void onError(String message) {
-                            runOnUiThread(() -> {
-                                isGeneratingAutoCc = false;
-                                Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
-                            });
-                        }
-                    }
-            );
+            updateSheetLabels();
+            toggleSubPanel(panelAiCaptionsSheet);
         });
 
         iconVoiceMic.setOnClickListener(v -> {
@@ -704,6 +1090,7 @@ public class MainActivity extends AppCompatActivity {
             highlightDockIcon(v);
             langModeIndex = (langModeIndex + 1) % 3;
             updateLanguageLabels();
+            updateSheetLabels();
         });
 
         iconHighlight.setOnClickListener(v -> {
@@ -732,6 +1119,7 @@ public class MainActivity extends AppCompatActivity {
             if (tvIconEmojiLabel != null) {
                 tvIconEmojiLabel.setText(isEmojiOn ? "Emoji On" : "Emoji Off");
             }
+            updateSheetLabels();
             renderSpannedCaption();
             playSelectedAnimation();
         });
@@ -744,8 +1132,8 @@ public class MainActivity extends AppCompatActivity {
         }
         activeDockIcon = clicked;
         if (activeDockIcon != null) {
-            activeDockIcon.setBackgroundColor(Color.parseColor("#2A2A2A"));
-            activeDockIcon.animate().scaleX(1.16f).scaleY(1.16f).setDuration(160).start();
+            activeDockIcon.setBackgroundColor(Color.parseColor("#2A2440"));
+            activeDockIcon.animate().scaleX(1.14f).scaleY(1.14f).setDuration(160).start();
         }
     }
 
@@ -782,6 +1170,7 @@ public class MainActivity extends AppCompatActivity {
         if (targetPanel == null || editorPanel == null) return;
         boolean willShow = targetPanel.getVisibility() != View.VISIBLE;
 
+        if (panelAiCaptionsSheet != null) panelAiCaptionsSheet.setVisibility(View.GONE);
         if (panelCaptionInput != null) panelCaptionInput.setVisibility(View.GONE);
         if (panelHighlight != null) panelHighlight.setVisibility(View.GONE);
         if (panelColour != null) panelColour.setVisibility(View.GONE);
@@ -916,6 +1305,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applyColorOnSelection(int color) {
+        activeFocusColor = color;
         syncCharStylesLength(baseCaptionText.length());
         int[] range = getTargetRange();
         for (int i = range[0]; i < range[1]; i++) {
@@ -926,6 +1316,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void resetStylesOnSelection() {
+        activeBoxBg = null;
         syncCharStylesLength(baseCaptionText.length());
         int[] range = getTargetRange();
         for (int i = range[0]; i < range[1]; i++) {
@@ -1028,20 +1419,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void setupAnimationButtons() {
-        bindAnim(R.id.btnAnimNone, "NONE");
-        bindAnim(R.id.btnAnimPop, "POP");
-        bindAnim(R.id.btnAnimSlideUp, "SLIDE_UP");
-        bindAnim(R.id.btnAnimSlideWipe, "SLIDE_WIPE");
-        bindAnim(R.id.btnAnimSlideLeft, "SLIDE_LEFT");
-        bindAnim(R.id.btnAnimSlideRight, "SLIDE_RIGHT");
-        bindAnim(R.id.btnAnimFade, "FADE");
-        bindAnim(R.id.btnAnimBounce, "BOUNCE");
-        bindAnim(R.id.btnAnimShake, "SHAKE");
-        bindAnim(R.id.btnAnimZoom, "ZOOM");
-        bindAnim(R.id.btnAnimPulse, "PULSE");
-    }
-
     private void bindAnim(int buttonId, String animName) {
         Button btn = findViewById(buttonId);
         if (btn != null) {
@@ -1056,6 +1433,12 @@ public class MainActivity extends AppCompatActivity {
         syncCharStylesLength(baseCaptionText.length());
         String suffix = isEmojiOn ? (" " + pickContextualEmoji(baseCaptionText)) : "";
         SpannableStringBuilder ssb = new SpannableStringBuilder(baseCaptionText + suffix);
+
+        if (activeBoxBg != null) {
+            tvCaption.setBackgroundColor(activeBoxBg);
+        } else {
+            tvCaption.setBackgroundColor(Color.parseColor("#AA000000"));
+        }
 
         for (int i = 0; i < baseCaptionText.length(); i++) {
             CharStyle cs = charStyles.get(i);
