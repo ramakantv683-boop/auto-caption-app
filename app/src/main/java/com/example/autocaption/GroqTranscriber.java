@@ -2,6 +2,7 @@ package com.example.autocaption;
 
 import android.content.Context;
 import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
@@ -60,12 +61,13 @@ public class GroqTranscriber {
             return;
         }
         if (mediaUri == null) {
-            callback.onError("Pehle koi video chunein");
+            callback.onError("Pehle koi audio ya video chunein");
             return;
         }
 
         new Thread(() -> {
             File extractedAudio = null;
+            File compressedAudio = null;
             File fallbackFile = null;
             HttpURLConnection conn = null;
             try {
@@ -74,17 +76,29 @@ public class GroqTranscriber {
 
                 if (extractedAudio != null && extractedAudio.exists() && extractedAudio.length() > 0) {
                     uploadFile = extractedAudio;
+                    if (uploadFile.length() > MAX_GROQ_BYTES) {
+                        compressedAudio = compressAudioToSmallM4a(context, mediaUri);
+                        if (compressedAudio != null && compressedAudio.exists() && compressedAudio.length() > 0) {
+                            uploadFile = compressedAudio;
+                        }
+                    }
                 } else {
                     fallbackFile = copyUriToTempFile(context, mediaUri);
                     if (fallbackFile == null || !fallbackFile.exists() || fallbackFile.length() == 0) {
-                        callback.onError("Video ya audio file padh nahi payi");
+                        callback.onError("Audio ya media file padh nahi payi");
                         return;
                     }
                     uploadFile = fallbackFile;
+                    if (uploadFile.length() > MAX_GROQ_BYTES) {
+                        compressedAudio = compressAudioToSmallM4a(context, mediaUri);
+                        if (compressedAudio != null && compressedAudio.exists() && compressedAudio.length() > 0) {
+                            uploadFile = compressedAudio;
+                        }
+                    }
                 }
 
                 if (uploadFile.length() > MAX_GROQ_BYTES) {
-                    callback.onError("Audio 25 MB se bada hai, kam bitrate/chhota video chunein");
+                    callback.onError("Audio 25 MB se bada hai");
                     return;
                 }
 
@@ -104,18 +118,19 @@ public class GroqTranscriber {
                 try (DataOutputStream out = new DataOutputStream(conn.getOutputStream())) {
                     writeFormField(out, boundary, "model", MODEL);
                     writeFormField(out, boundary, "response_format", "verbose_json");
+                    writeFormField(out, boundary, "timestamp_granularities[]", "segment");
 
                     if ("EN".equals(safeMode)) {
                         writeFormField(out, boundary, "language", "en");
                     } else if ("HINDI".equals(safeMode)) {
                         writeFormField(out, boundary, "language", "hi");
-                        writeFormField(out, boundary, "prompt", "आज का दिन बहुत अच्छा है, चलिए शुरू करते हैं।");
+                        writeFormField(out, boundary, "prompt", "हँसती हुई बहुत अच्छी लगती है यार, चलिए शुरू करते हैं।");
                     } else {
                         writeFormField(
                                 out,
                                 boundary,
                                 "prompt",
-                                "Aaj ka din bahut acha hai, tum kahan ja rahe ho? Sab kuch mast chal raha hai bro!"
+                                "Hasti hui bahut achhi lagti hai yaar, tu happy raha kar bro!"
                         );
                     }
 
@@ -164,6 +179,7 @@ public class GroqTranscriber {
             } finally {
                 if (conn != null) conn.disconnect();
                 deleteQuietly(extractedAudio);
+                deleteQuietly(compressedAudio);
                 deleteQuietly(fallbackFile);
             }
         }).start();
@@ -233,6 +249,159 @@ public class GroqTranscriber {
             try {
                 if (extractor != null) extractor.release();
             } catch (Exception ignored) {}
+        }
+    }
+
+    private static File compressAudioToSmallM4a(Context context, Uri uri) {
+        MediaExtractor extractor = null;
+        MediaCodec decoder = null;
+        MediaCodec encoder = null;
+        MediaMuxer muxer = null;
+        File outFile = null;
+
+        try {
+            extractor = new MediaExtractor();
+            extractor.setDataSource(context, uri, null);
+
+            int audioTrackIndex = -1;
+            MediaFormat inputFormat = null;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat fmt = extractor.getTrackFormat(i);
+                String mime = fmt.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    audioTrackIndex = i;
+                    inputFormat = fmt;
+                    break;
+                }
+            }
+            if (audioTrackIndex < 0 || inputFormat == null) return null;
+
+            extractor.selectTrack(audioTrackIndex);
+            String inMime = inputFormat.getString(MediaFormat.KEY_MIME);
+            int sampleRate = inputFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)
+                    ? inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 16000;
+
+            decoder = MediaCodec.createDecoderByType(inMime);
+            decoder.configure(inputFormat, null, null, 0);
+            decoder.start();
+
+            MediaFormat outFormat = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1);
+            outFormat.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+            outFormat.setInteger(MediaFormat.KEY_BIT_RATE, 32000);
+
+            encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
+            encoder.configure(outFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            encoder.start();
+
+            outFile = new File(context.getCacheDir(), "groq_comp_" + System.currentTimeMillis() + ".m4a");
+            muxer = new MediaMuxer(outFile.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+
+            int muxTrack = -1;
+            boolean muxStarted = false;
+            boolean inputDone = false;
+            boolean decoderDone = false;
+            boolean encoderDone = false;
+
+            MediaCodec.BufferInfo decInfo = new MediaCodec.BufferInfo();
+            MediaCodec.BufferInfo encInfo = new MediaCodec.BufferInfo();
+            byte[] pendingPcm = new byte[0];
+            int pendingOffset = 0;
+
+            while (!encoderDone) {
+                if (!inputDone) {
+                    int inIdx = decoder.dequeueInputBuffer(10000);
+                    if (inIdx >= 0) {
+                        ByteBuffer inBuf = decoder.getInputBuffer(inIdx);
+                        if (inBuf != null) {
+                            int size = extractor.readSampleData(inBuf, 0);
+                            if (size < 0) {
+                                decoder.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                inputDone = true;
+                            } else {
+                                long pts = extractor.getSampleTime();
+                                decoder.queueInputBuffer(inIdx, 0, size, pts, 0);
+                                extractor.advance();
+                            }
+                        }
+                    }
+                }
+
+                if (!decoderDone) {
+                    int decOutIdx = decoder.dequeueOutputBuffer(decInfo, 10000);
+                    if (decOutIdx >= 0) {
+                        ByteBuffer decOutBuf = decoder.getOutputBuffer(decOutIdx);
+                        if (decOutBuf != null && decInfo.size > 0) {
+                            byte[] chunk = new byte[decInfo.size];
+                            decOutBuf.get(chunk);
+                            int remaining = pendingPcm.length - pendingOffset;
+                            byte[] merged = new byte[remaining + chunk.length];
+                            if (remaining > 0) {
+                                System.arraycopy(pendingPcm, pendingOffset, merged, 0, remaining);
+                            }
+                            System.arraycopy(chunk, 0, merged, remaining, chunk.length);
+                            pendingPcm = merged;
+                            pendingOffset = 0;
+                        }
+                        decoder.releaseOutputBuffer(decOutIdx, false);
+                        if ((decInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            decoderDone = true;
+                        }
+                    }
+                }
+
+                while (pendingOffset < pendingPcm.length) {
+                    int encInIdx = encoder.dequeueInputBuffer(10000);
+                    if (encInIdx < 0) break;
+                    ByteBuffer encInBuf = encoder.getInputBuffer(encInIdx);
+                    if (encInBuf != null) {
+                        encInBuf.clear();
+                        int toCopy = Math.min(encInBuf.remaining(), pendingPcm.length - pendingOffset);
+                        encInBuf.put(pendingPcm, pendingOffset, toCopy);
+                        pendingOffset += toCopy;
+                        encoder.queueInputBuffer(encInIdx, 0, toCopy, 0, 0);
+                    }
+                }
+
+                if (decoderDone && pendingOffset >= pendingPcm.length) {
+                    int encInIdx = encoder.dequeueInputBuffer(10000);
+                    if (encInIdx >= 0) {
+                        encoder.queueInputBuffer(encInIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                    }
+                }
+
+                int encOutIdx = encoder.dequeueOutputBuffer(encInfo, 10000);
+                if (encOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (!muxStarted) {
+                        muxTrack = muxer.addTrack(encoder.getOutputFormat());
+                        muxer.start();
+                        muxStarted = true;
+                    }
+                } else if (encOutIdx >= 0) {
+                    ByteBuffer encOutBuf = encoder.getOutputBuffer(encOutIdx);
+                    if (muxStarted && encOutBuf != null && encInfo.size > 0 && (encInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                        muxer.writeSampleData(muxTrack, encOutBuf, encInfo);
+                    }
+                    encoder.releaseOutputBuffer(encOutIdx, false);
+                    if ((encInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        encoderDone = true;
+                    }
+                }
+            }
+
+            if (muxStarted) {
+                muxer.stop();
+                return outFile;
+            }
+            deleteQuietly(outFile);
+            return null;
+        } catch (Exception ignored) {
+            deleteQuietly(outFile);
+            return null;
+        } finally {
+            try { if (muxer != null) muxer.release(); } catch (Exception ignored) {}
+            try { if (encoder != null) { encoder.stop(); encoder.release(); } } catch (Exception ignored) {}
+            try { if (decoder != null) { decoder.stop(); decoder.release(); } } catch (Exception ignored) {}
+            try { if (extractor != null) extractor.release(); } catch (Exception ignored) {}
         }
     }
 
