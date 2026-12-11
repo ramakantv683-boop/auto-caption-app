@@ -1,17 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootCanvas"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0B0A10">
 
-    <!-- Video Preview Canvas -->
+    <!-- Optional Background Video / Audio Preview -->
     <VideoView
         android:id="@+id/videoView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_gravity="center" />
 
-    <!-- Top Zeemo Header (Safely Below Status Bar) -->
+    <!-- Reaction Image Layer (Matched to Voice / Mood, Draggable) -->
+    <ImageView
+        android:id="@+id/ivReactionPhoto"
+        android:layout_width="210dp"
+        android:layout_height="210dp"
+        android:layout_gravity="center"
+        android:background="#3314121E"
+        android:contentDescription="Reaction Image"
+        android:padding="4dp"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <!-- Top Header -->
     <LinearLayout
         android:id="@+id/topStudioBar"
         android:layout_width="match_parent"
@@ -49,7 +62,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:singleLine="true"
-            android:text="Zeemo Studio Ready"
+            android:text="0 blocks • 0 photos"
             android:textColor="#D1CFEA"
             android:textSize="12sp" />
 
@@ -58,14 +71,14 @@
             android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:backgroundTint="#7C3AED"
-            android:text="Export"
+            android:text="Export SRT"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Draggable Live Caption Overlay -->
+    <!-- Draggable Live Typography Caption (Hidden Until Created) -->
     <TextView
         android:id="@+id/tvCaption"
         android:layout_width="wrap_content"
@@ -76,11 +89,12 @@
         android:paddingTop="8dp"
         android:paddingEnd="16dp"
         android:paddingBottom="8dp"
-        android:text="aaj ka din mere liye bahut jada acch h 🔥"
+        android:text=""
         android:textColor="#FFFFFF"
-        android:textSize="24sp" />
+        android:textSize="26sp"
+        android:visibility="invisible" />
 
-    <!-- Expandable Zeemo Studio Panels -->
+    <!-- Expandable Studio Panels -->
     <LinearLayout
         android:id="@+id/editorPanel"
         android:layout_width="match_parent"
@@ -92,7 +106,7 @@
         android:padding="10dp"
         android:visibility="gone">
 
-        <!-- Zeemo AI Captions Sheet -->
+        <!-- AI Captions Sheet -->
         <LinearLayout
             android:id="@+id/panelAiCaptionsSheet"
             android:layout_width="match_parent"
@@ -110,7 +124,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="AI Captions"
+                    android:text="AI Captions (Voice to Text)"
                     android:textColor="#FFFFFF"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -186,7 +200,7 @@
                 <LinearLayout
                     android:id="@+id/cardAiEmojis"
                     android:layout_width="0dp"
-                    android:layout_height="76dp"
+                    android:layout_height="72dp"
                     android:layout_weight="1"
                     android:background="#231D38"
                     android:gravity="center"
@@ -196,10 +210,10 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🤩 SO EXCITED!!"
+                        android:text="😂 REACTION EMOJI"
                         android:textColor="#FFD60A"
-                        android:textSize="13sp"
-                        android:textStyle="bold|italic" />
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvCardEmojiStatus"
@@ -214,7 +228,7 @@
                 <LinearLayout
                     android:id="@+id/cardAiGranularity"
                     android:layout_width="0dp"
-                    android:layout_height="76dp"
+                    android:layout_height="72dp"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
                     android:background="#1D1B29"
@@ -225,17 +239,17 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="SO FUNNY !"
+                        android:text="SPLIT MODE"
                         android:textColor="#FFD60A"
-                        android:textSize="13sp"
-                        android:textStyle="bold|italic" />
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvCardGranularity"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Mode: Word by Word"
+                        android:text="Mode: Line by Line"
                         android:textColor="#D1CFEA"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -253,7 +267,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Zeemo Visual Templates + Category Tabs + Animations -->
+        <!-- Typography Template Boxes + Category Tabs + 17 Animations -->
         <LinearLayout
             android:id="@+id/panelTemplate"
             android:layout_width="match_parent"
@@ -261,7 +275,6 @@
             android:orientation="vertical"
             android:visibility="gone">
 
-            <!-- Category Tabs: Custom, Featured, All, Name Card, Basic, Highlight -->
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -273,65 +286,46 @@
                     android:orientation="horizontal">
 
                     <Button
-                        android:id="@+id/btnCatCustom"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:text="Custom"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnCatFeatured"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:layout_marginStart="4dp"
-                        android:text="Featured"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
                         android:id="@+id/btnCatAll"
                         android:layout_width="wrap_content"
                         android:layout_height="34dp"
-                        android:layout_marginStart="4dp"
                         android:backgroundTint="#7C3AED"
-                        android:text="All"
+                        android:text="All Boxes"
                         android:textAllCaps="false"
                         android:textSize="12sp" />
 
                     <Button
-                        android:id="@+id/btnCatNameCard"
+                        android:id="@+id/btnCatHappyLaugh"
                         android:layout_width="wrap_content"
                         android:layout_height="34dp"
                         android:layout_marginStart="4dp"
-                        android:text="Name Card"
+                        android:text="Happy / Laugh"
                         android:textAllCaps="false"
                         android:textSize="12sp" />
 
                     <Button
-                        android:id="@+id/btnCatBasic"
+                        android:id="@+id/btnCatMood"
                         android:layout_width="wrap_content"
                         android:layout_height="34dp"
                         android:layout_marginStart="4dp"
-                        android:text="Basic"
+                        android:text="Love / Sad / Night"
                         android:textAllCaps="false"
                         android:textSize="12sp" />
 
                     <Button
-                        android:id="@+id/btnCatHighlight"
+                        android:id="@+id/btnCatScatter"
                         android:layout_width="wrap_content"
                         android:layout_height="34dp"
                         android:layout_marginStart="4dp"
-                        android:text="Highlight"
+                        android:text="Scatter / Punch"
                         android:textAllCaps="false"
                         android:textSize="12sp" />
                 </LinearLayout>
             </HorizontalScrollView>
 
-            <!-- Scrollable Visual Template Cards Grid (Like Zeemo Screenshots) -->
             <ScrollView
                 android:layout_width="match_parent"
-                android:layout_height="152dp"
+                android:layout_height="148dp"
                 android:layout_marginTop="6dp">
 
                 <LinearLayout
@@ -341,12 +335,11 @@
                     android:orientation="vertical" />
             </ScrollView>
 
-            <!-- Text Animations Strip -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Text Animations"
+                android:text="Typography Animations (17)"
                 android:textColor="#00FFFF"
                 android:textSize="12sp" />
 
@@ -361,103 +354,24 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
-                    <Button
-                        android:id="@+id/btnAnimPop"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:text="Pop"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnAnimSlideUp"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="Slide Up"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnAnimSlideWipe"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="Slide Wipe"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnAnimSlideLeft"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="Slide Left"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnAnimSlideRight"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="Slide Right"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnAnimFade"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="Fade"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnAnimBounce"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="Bounce"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnAnimShake"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="Shake"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnAnimZoom"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="Zoom In"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnAnimPulse"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="Pulse"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btnAnimNone"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:text="None"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimPopIn" android:layout_width="wrap_content" android:layout_height="36dp" android:text="Pop In" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimSlideUp" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Slide Up" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimSlideDown" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Slide Down" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimSlideLeft" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Slide Left" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimSlideRight" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Slide Right" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimWipeReveal" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Wipe Reveal" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimZoomIn" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Zoom In" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimZoomOut" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Zoom Out" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimFadeIn" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Fade In" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimDropBounce" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Drop Bounce" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimTiltSwing" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Tilt Swing" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimPulseBeat" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Pulse Beat" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimShakeHit" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Shake Hit" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimFloatSway" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Float Sway" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimHighlightFlash" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Highlight Flash" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimFadeOut" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Fade Out" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimSlideOut" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Slide Out" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnAnimShrinkOut" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="6dp" android:text="Shrink Out" android:textAllCaps="false" android:textSize="12sp" />
                 </LinearLayout>
             </HorizontalScrollView>
         </LinearLayout>
@@ -482,9 +396,9 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:background="#262626"
-                    android:hint="Bolien ya caption likhein..."
+                    android:hint="Caption line ya word likhein..."
                     android:padding="10dp"
-                    android:text="aaj ka din mere liye bahut jada acch h"
+                    android:text=""
                     android:textColor="#FFFFFF"
                     android:textColorHint="#AAAAAA"
                     android:textSize="14sp" />
@@ -570,9 +484,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="#242424"
-                android:hint="Select karne ke liye text (ya cursor rakhein)..."
+                android:hint="Select karne ke liye text..."
                 android:padding="8dp"
-                android:text="aaj ka din mere liye bahut jada acch h"
+                android:text=""
                 android:textColor="#FFFFFF"
                 android:textColorHint="#999999"
                 android:textSize="13sp" />
@@ -592,28 +506,9 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnSelectWord"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Word" />
-
-                <Button
-                    android:id="@+id/btnSelectAll"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:text="All" />
-
-                <Button
-                    android:id="@+id/btnClearSel"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:text="Clear" />
+                <Button android:id="@+id/btnSelectWord" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Word" />
+                <Button android:id="@+id/btnSelectAll" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_weight="1" android:text="All" />
+                <Button android:id="@+id/btnClearSel" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_weight="1" android:text="Clear" />
             </LinearLayout>
 
             <LinearLayout
@@ -622,28 +517,9 @@
                 android:layout_marginTop="6dp"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnBold"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Bold" />
-
-                <Button
-                    android:id="@+id/btnHighlight"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:text="BG" />
-
-                <Button
-                    android:id="@+id/btnClearStyle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:text="Reset" />
+                <Button android:id="@+id/btnBold" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Bold" />
+                <Button android:id="@+id/btnHighlight" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_weight="1" android:text="BG" />
+                <Button android:id="@+id/btnClearStyle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_weight="1" android:text="Reset" />
             </LinearLayout>
         </LinearLayout>
 
@@ -661,67 +537,15 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnColorYellow"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Yellow" />
-
-                <Button
-                    android:id="@+id/btnColorCyan"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Cyan" />
-
-                <Button
-                    android:id="@+id/btnColorOrange"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Orange" />
-
-                <Button
-                    android:id="@+id/btnColorRed"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Red" />
-
-                <Button
-                    android:id="@+id/btnColorGreen"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Green" />
-
-                <Button
-                    android:id="@+id/btnColorPink"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Pink" />
-
-                <Button
-                    android:id="@+id/btnColorBlue"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Blue" />
-
-                <Button
-                    android:id="@+id/btnColorPurple"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Purple" />
-
-                <Button
-                    android:id="@+id/btnColorWhite"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="White" />
+                <Button android:id="@+id/btnColorYellow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Yellow" />
+                <Button android:id="@+id/btnColorCyan" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Cyan" />
+                <Button android:id="@+id/btnColorOrange" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Orange" />
+                <Button android:id="@+id/btnColorRed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Red" />
+                <Button android:id="@+id/btnColorGreen" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Green" />
+                <Button android:id="@+id/btnColorPink" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Pink" />
+                <Button android:id="@+id/btnColorBlue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Blue" />
+                <Button android:id="@+id/btnColorPurple" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Purple" />
+                <Button android:id="@+id/btnColorWhite" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="White" />
             </LinearLayout>
         </HorizontalScrollView>
 
@@ -739,130 +563,14 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnAddFont"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="+ Font" />
-
-                <Button
-                    android:id="@+id/btnFontDefault"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Default" />
-
-                <Button
-                    android:id="@+id/btnFontBoldStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Bold" />
-
-                <Button
-                    android:id="@+id/btnFontItalic"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Italic" />
-
-                <Button
-                    android:id="@+id/btnFontBoldItalic"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Bold Italic" />
-
-                <Button
-                    android:id="@+id/btnFontSans"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Sans" />
-
-                <Button
-                    android:id="@+id/btnFontSerif"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Serif" />
-
-                <Button
-                    android:id="@+id/btnFontSerifBold"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Serif Bold" />
-
-                <Button
-                    android:id="@+id/btnFontSerifItalic"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Serif Italic" />
-
-                <Button
-                    android:id="@+id/btnFontMono"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Mono" />
-
-                <Button
-                    android:id="@+id/btnFontMonoBold"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Mono Bold" />
-
-                <Button
-                    android:id="@+id/btnFontCondensed"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Condensed" />
-
-                <Button
-                    android:id="@+id/btnFontCondensedBold"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Cond Bold" />
-
-                <Button
-                    android:id="@+id/btnFontLight"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Light" />
-
-                <Button
-                    android:id="@+id/btnFontMedium"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Medium" />
-
-                <Button
-                    android:id="@+id/btnFontBlack"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Black" />
-
-                <Button
-                    android:id="@+id/btnFontCasual"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Casual" />
-
-                <Button
-                    android:id="@+id/btnFontCursive"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Cursive" />
+                <Button android:id="@+id/btnAddFont" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+ Font" />
+                <Button android:id="@+id/btnFontDefault" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Default" />
+                <Button android:id="@+id/btnFontBoldStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Bold" />
+                <Button android:id="@+id/btnFontItalic" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Italic" />
+                <Button android:id="@+id/btnFontBoldItalic" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Bold Italic" />
+                <Button android:id="@+id/btnFontSans" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Sans" />
+                <Button android:id="@+id/btnFontSerif" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Serif" />
+                <Button android:id="@+id/btnFontMono" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Mono" />
             </LinearLayout>
         </HorizontalScrollView>
 
@@ -880,86 +588,16 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnAnimNone"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="None" />
-
-                <Button
-                    android:id="@+id/btnAnimPop"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Pop" />
-
-                <Button
-                    android:id="@+id/btnAnimSlideUp"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Slide Up" />
-
-                <Button
-                    android:id="@+id/btnAnimSlideWipe"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Slide Wipe" />
-
-                <Button
-                    android:id="@+id/btnAnimSlideLeft"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Slide Left" />
-
-                <Button
-                    android:id="@+id/btnAnimSlideRight"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Slide Right" />
-
-                <Button
-                    android:id="@+id/btnAnimFade"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Fade" />
-
-                <Button
-                    android:id="@+id/btnAnimBounce"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Bounce" />
-
-                <Button
-                    android:id="@+id/btnAnimShake"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Shake" />
-
-                <Button
-                    android:id="@+id/btnAnimZoom"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Zoom In" />
-
-                <Button
-                    android:id="@+id/btnAnimPulse"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="Pulse" />
+                <Button android:id="@+id/btnAnimSubPop" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pop In" />
+                <Button android:id="@+id/btnAnimSubSlideUp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Slide Up" />
+                <Button android:id="@+id/btnAnimSubBounce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Drop Bounce" />
+                <Button android:id="@+id/btnAnimSubShake" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Shake Hit" />
+                <Button android:id="@+id/btnAnimSubFloat" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Float Sway" />
             </LinearLayout>
         </HorizontalScrollView>
     </LinearLayout>
 
-    <!-- Bottom Zeemo Timeline Strip + Category Dock -->
+    <!-- Bottom Timeline + Action Dock -->
     <LinearLayout
         android:id="@+id/bottomBar"
         android:layout_width="match_parent"
@@ -970,7 +608,6 @@
         android:paddingTop="6dp"
         android:paddingBottom="8dp">
 
-        <!-- Play + Timer + Current Active Style Badge -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -1006,13 +643,12 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:singleLine="true"
-                android:text="Style: THE BRIGHT"
-                android:textColor="#A855F7"
+                android:text="Box: Happy Smile Box"
+                android:textColor="#FFD60A"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Purple Zeemo Caption Blocks Strip -->
         <HorizontalScrollView
             android:id="@+id/timelineBlocksScroll"
             android:layout_width="match_parent"
@@ -1030,7 +666,6 @@
                 android:paddingEnd="12dp" />
         </HorizontalScrollView>
 
-        <!-- Category Icon Dock -->
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -1044,7 +679,6 @@
                 android:paddingStart="6dp"
                 android:paddingEnd="6dp">
 
-                <!-- Video -->
                 <LinearLayout
                     android:id="@+id/iconPickVideo"
                     android:layout_width="68dp"
@@ -1056,19 +690,42 @@
                     <ImageView
                         android:layout_width="22dp"
                         android:layout_height="22dp"
-                        android:contentDescription="Video"
+                        android:contentDescription="Audio/Video"
                         android:src="@android:drawable/ic_menu_camera" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="Video"
+                        android:text="Audio/Vid"
                         android:textColor="#FFFFFF"
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- AI Captions -->
+                <LinearLayout
+                    android:id="@+id/iconPhotos"
+                    android:layout_width="70dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="5dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="Images"
+                        android:src="@android:drawable/ic_menu_gallery" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Images"
+                        android:textColor="#38BDF8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
                 <LinearLayout
                     android:id="@+id/iconAutoCaption"
                     android:layout_width="74dp"
@@ -1093,10 +750,9 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Templates -->
                 <LinearLayout
                     android:id="@+id/iconTemplate"
-                    android:layout_width="70dp"
+                    android:layout_width="72dp"
                     android:layout_height="wrap_content"
                     android:gravity="center"
                     android:orientation="vertical"
@@ -1105,20 +761,19 @@
                     <ImageView
                         android:layout_width="22dp"
                         android:layout_height="22dp"
-                        android:contentDescription="Templates"
+                        android:contentDescription="Boxes"
                         android:src="@android:drawable/ic_menu_view" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="Templates"
+                        android:text="Boxes/Anim"
                         android:textColor="#FFD60A"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Edit Text -->
                 <LinearLayout
                     android:id="@+id/iconCaptionText"
                     android:layout_width="68dp"
@@ -1142,7 +797,6 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- Voice -->
                 <LinearLayout
                     android:id="@+id/iconVoiceMic"
                     android:layout_width="64dp"
@@ -1166,7 +820,6 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- Language -->
                 <LinearLayout
                     android:id="@+id/iconLang"
                     android:layout_width="70dp"
@@ -1191,7 +844,6 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- Style / Highlight -->
                 <LinearLayout
                     android:id="@+id/iconHighlight"
                     android:layout_width="64dp"
@@ -1215,7 +867,6 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- Colour -->
                 <LinearLayout
                     android:id="@+id/iconColour"
                     android:layout_width="64dp"
@@ -1239,7 +890,6 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- Font -->
                 <LinearLayout
                     android:id="@+id/iconFont"
                     android:layout_width="64dp"
@@ -1263,7 +913,6 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- Anim -->
                 <LinearLayout
                     android:id="@+id/iconAnim"
                     android:layout_width="64dp"
@@ -1287,7 +936,6 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- Emoji -->
                 <LinearLayout
                     android:id="@+id/iconEmoji"
                     android:layout_width="70dp"
