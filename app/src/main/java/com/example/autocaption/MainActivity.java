@@ -123,7 +123,7 @@ public class MainActivity extends AppCompatActivity {
     private Uri selectedVideoUri = null;
     private String baseCaptionText = "aaj ka din mere liye bahut jada acch h";
     private String currentAnim = "POP";
-    private String currentTemplate = "LINE_BY_LINE";
+    private String currentTemplate = "WORD_BY_WORD";
     private Typeface currentFont = Typeface.DEFAULT;
     private final List<CharStyle> charStyles = new ArrayList<>();
     private final List<CaptionSegment> captionSegments = new ArrayList<>();
@@ -420,7 +420,7 @@ public class MainActivity extends AppCompatActivity {
             while (i < n && !Character.isWhitespace(text.charAt(i))) i++;
             int end = i;
             int len = end - start;
-            if (len >= 3 && len > bestLen) {
+            if (len >= 2 && len > bestLen) {
                 bestLen = len;
                 bestStart = start;
                 bestEnd = end;
@@ -477,7 +477,7 @@ public class MainActivity extends AppCompatActivity {
             CaptionSegment first = captionSegments.get(0);
             activeSegment = first;
             baseCaptionText = first.text;
-            applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate));
+            applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate) || "WORD_BY_WORD".equals(currentTemplate));
             renderSpannedCaption();
             tvCaption.setVisibility(View.VISIBLE);
             tvCaption.bringToFront();
@@ -503,7 +503,7 @@ public class MainActivity extends AppCompatActivity {
                 if (!lastRawSegments.isEmpty()) {
                     rebuildSegmentsFromRaw();
                 } else {
-                    applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate));
+                    applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate) || "WORD_BY_WORD".equals(currentTemplate));
                     renderSpannedCaption();
                     playSelectedAnimation();
                 }
@@ -562,7 +562,7 @@ public class MainActivity extends AppCompatActivity {
                 if (videoView != null) {
                     videoView.seekTo((int) seg.startMs);
                 }
-                applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate));
+                applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate) || "WORD_BY_WORD".equals(currentTemplate));
                 renderSpannedCaption();
                 tvCaption.setVisibility(View.VISIBLE);
                 tvCaption.bringToFront();
@@ -588,7 +588,7 @@ public class MainActivity extends AppCompatActivity {
             if (activeSegment != matched) {
                 activeSegment = matched;
                 baseCaptionText = matched.text;
-                applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate));
+                applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate) || "WORD_BY_WORD".equals(currentTemplate));
                 renderSpannedCaption();
                 playSelectedAnimation();
             }
@@ -664,22 +664,6 @@ public class MainActivity extends AppCompatActivity {
                         public void onSuccess(List<GroqTranscriber.SegmentResult> segments) {
                             runOnUiThread(() -> {
                                 isGeneratingAutoCc = false;
-
-                                StringBuilder combined = new StringBuilder();
-                                for (GroqTranscriber.SegmentResult s : segments) {
-                                    combined.append(" ").append(s.text);
-                                }
-                                String cleanLower = combined.toString()
-                                        .replaceAll("[^a-zA-Z0-9\\u0900-\\u097F\\s]", "")
-                                        .trim()
-                                        .toLowerCase(Locale.ROOT);
-                                if (segments.size() == 1 && ("muzik".equals(cleanLower) || "music".equals(cleanLower))) {
-                                    Toast.makeText(
-                                            MainActivity.this,
-                                            "Video mein sirf music/gaana mila, clear speech nahi mili",
-                                            Toast.LENGTH_LONG
-                                    ).show();
-                                }
 
                                 lastRawSegments.clear();
                                 lastRawSegments.addAll(segments);
