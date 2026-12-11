@@ -44,6 +44,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -116,13 +117,13 @@ public class MainActivity extends AppCompatActivity {
     private float dY = 0f;
 
     private boolean isEmojiOn = true;
-    private boolean isEnglishVoice = false;
+    private int langModeIndex = 0; // 0 = HINGLISH, 1 = HINDI, 2 = EN
     private boolean isSyncingText = false;
     private boolean isGeneratingAutoCc = false;
     private Uri selectedVideoUri = null;
-    private String baseCaptionText = "aah ka din mere liye bahut jada acch h";
+    private String baseCaptionText = "aaj ka din mere liye bahut jada acch h";
     private String currentAnim = "POP";
-    private String currentTemplate = "WORD_BY_WORD";
+    private String currentTemplate = "LINE_BY_LINE";
     private Typeface currentFont = Typeface.DEFAULT;
     private final List<CharStyle> charStyles = new ArrayList<>();
     private final List<CaptionSegment> captionSegments = new ArrayList<>();
@@ -136,7 +137,7 @@ public class MainActivity extends AppCompatActivity {
         public void run() {
             if (videoView != null && tvTime != null && tvCaption != null) {
                 long currentPos = videoView.getCurrentPosition();
-                tvTime.setText(String.format("%.1fs", currentPos / 1000f));
+                tvTime.setText(String.format(Locale.US, "%.1fs", currentPos / 1000f));
                 syncCaptionWithTime(currentPos);
             }
             handler.postDelayed(this, 100);
@@ -233,6 +234,7 @@ public class MainActivity extends AppCompatActivity {
         syncCharStylesLength(baseCaptionText.length());
         applySmartFocusHighlight(baseCaptionText, true);
         tvCaption.setTypeface(currentFont);
+        updateLanguageLabels();
         bringControlsToFront();
         renderSpannedCaption();
         updateSelectionStatus();
@@ -303,8 +305,8 @@ public class MainActivity extends AppCompatActivity {
 
                 double nextStartSec = range[1] / 1000.0;
                 double nextEndSec = nextStartSec + 3.0;
-                if (etStartSec != null) etStartSec.setText(String.format("%.1f", nextStartSec));
-                if (etEndSec != null) etEndSec.setText(String.format("%.1f", nextEndSec));
+                if (etStartSec != null) etStartSec.setText(String.format(Locale.US, "%.1f", nextStartSec));
+                if (etEndSec != null) etEndSec.setText(String.format(Locale.US, "%.1f", nextEndSec));
 
                 refreshTimelineUI();
                 Toast.makeText(this, "Timeline line add ho gayi!", Toast.LENGTH_SHORT).show();
@@ -337,6 +339,47 @@ public class MainActivity extends AppCompatActivity {
         handler.post(timeUpdater);
     }
 
+    private String getCurrentLangMode() {
+        if (langModeIndex == 1) return "HINDI";
+        if (langModeIndex == 2) return "EN";
+        return "HINGLISH";
+    }
+
+    private void updateLanguageLabels() {
+        String mode = getCurrentLangMode();
+        String label = "HINDI".equals(mode) ? "Hindi" : ("EN".equals(mode) ? "EN" : "Hinglish");
+        if (tvIconLangLabel != null) tvIconLangLabel.setText(label);
+        if (tvVoiceHint != null) tvVoiceHint.setText(label);
+    }
+
+    private String pickContextualEmoji(String text) {
+        if (text == null || text.trim().isEmpty()) return "✨";
+        String lower = text.toLowerCase(Locale.ROOT);
+
+        if (lower.contains("music") || lower.contains("song") || lower.contains("gaana") || lower.contains("beat")) {
+            return "🎵";
+        }
+        if (lower.contains("neend") || lower.contains("sojao") || lower.contains("sleep") || lower.contains("raat") || lower.contains("3:00")) {
+            return "🌙";
+        }
+        if (lower.contains("love") || lower.contains("dil") || lower.contains("pyaar") || lower.contains("miss")) {
+            return "❤️";
+        }
+        if (lower.contains("acch") || lower.contains("acha") || lower.contains("mast") || lower.contains("best") || lower.contains("great") || lower.contains("अच्छा")) {
+            return "🔥";
+        }
+        if (lower.contains("has") || lower.contains("laugh") || lower.contains("joke") || lower.contains("funny")) {
+            return "😂";
+        }
+        if (lower.contains("sad") || lower.contains("dukhi") || lower.contains("rona") || lower.contains("dard")) {
+            return "😔";
+        }
+        if (lower.contains("goal") || lower.contains("mehnat") || lower.contains("focus") || lower.contains("sapna")) {
+            return "🎯";
+        }
+        return "✨";
+    }
+
     private void applySmartFocusHighlight(String text, boolean withBackground) {
         syncCharStylesLength(text.length());
         for (CharStyle cs : charStyles) {
@@ -358,7 +401,7 @@ public class MainActivity extends AppCompatActivity {
             while (i < n && !Character.isWhitespace(text.charAt(i))) i++;
             int end = i;
             int len = end - start;
-            if (len >= 4 && len > bestLen) {
+            if (len >= 3 && len > bestLen) {
                 bestLen = len;
                 bestStart = start;
                 bestEnd = end;
@@ -423,8 +466,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setupTemplateButtons() {
-        bindTemplate("btnTplWordByWord", "WORD_BY_WORD", "POP");
         bindTemplate("btnTplLineByLine", "LINE_BY_LINE", "SLIDE_UP");
+        bindTemplate("btnTplWordByWord", "WORD_BY_WORD", "POP");
         bindTemplate("btnTplFocusBox", "FOCUS_BOX", "ZOOM");
         bindTemplate("btnTplPopBold", "POP_BOLD", "BOUNCE");
     }
@@ -477,7 +520,7 @@ public class MainActivity extends AppCompatActivity {
         for (int i = 0; i < captionSegments.size(); i++) {
             CaptionSegment seg = captionSegments.get(i);
             TextView row = new TextView(this);
-            String label = String.format("#%d [%.1fs - %.1fs]: %s",
+            String label = String.format(Locale.US, "#%d [%.1fs - %.1fs]: %s",
                     i + 1, seg.startMs / 1000f, seg.endMs / 1000f, seg.text);
             row.setText(label);
             row.setTextColor(Color.WHITE);
@@ -494,8 +537,8 @@ public class MainActivity extends AppCompatActivity {
 
             row.setOnClickListener(v -> {
                 setBothTextInputs(seg.text);
-                if (etStartSec != null) etStartSec.setText(String.format("%.1f", seg.startMs / 1000f));
-                if (etEndSec != null) etEndSec.setText(String.format("%.1f", seg.endMs / 1000f));
+                if (etStartSec != null) etStartSec.setText(String.format(Locale.US, "%.1f", seg.startMs / 1000f));
+                if (etEndSec != null) etEndSec.setText(String.format(Locale.US, "%.1f", seg.endMs / 1000f));
                 applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate));
                 renderSpannedCaption();
                 tvCaption.setVisibility(View.VISIBLE);
@@ -583,8 +626,7 @@ public class MainActivity extends AppCompatActivity {
             }
 
             String apiKey = BuildConfig.GROQ_API_KEY;
-            boolean preferHinglish = !isEnglishVoice;
-            String langHint = isEnglishVoice ? "en" : "hi";
+            String langMode = getCurrentLangMode();
 
             isGeneratingAutoCc = true;
             Toast.makeText(this, "Audio nikaal kar captions ban rahe hain...", Toast.LENGTH_SHORT).show();
@@ -593,13 +635,26 @@ public class MainActivity extends AppCompatActivity {
                     this,
                     selectedVideoUri,
                     apiKey,
-                    langHint,
-                    preferHinglish,
+                    langMode,
                     new GroqTranscriber.Callback() {
                         @Override
                         public void onSuccess(List<GroqTranscriber.SegmentResult> segments) {
                             runOnUiThread(() -> {
                                 isGeneratingAutoCc = false;
+
+                                String combined = "";
+                                for (GroqTranscriber.SegmentResult s : segments) {
+                                    combined = (combined + " " + s.text).trim();
+                                }
+                                String cleanLower = combined.replaceAll("[^a-zA-Z0-9\\u0900-\\u097F\\s]", "").trim().toLowerCase(Locale.ROOT);
+                                if (segments.size() == 1 && ("muzik".equals(cleanLower) || "music".equals(cleanLower))) {
+                                    Toast.makeText(
+                                            MainActivity.this,
+                                            "Video mein sirf music/gaana mila, clear speech nahi mili",
+                                            Toast.LENGTH_LONG
+                                    ).show();
+                                }
+
                                 lastRawSegments.clear();
                                 lastRawSegments.addAll(segments);
                                 rebuildSegmentsFromRaw();
@@ -634,14 +689,8 @@ public class MainActivity extends AppCompatActivity {
 
         iconLang.setOnClickListener(v -> {
             highlightDockIcon(v);
-            isEnglishVoice = !isEnglishVoice;
-            if (isEnglishVoice) {
-                if (tvIconLangLabel != null) tvIconLangLabel.setText("EN");
-                if (tvVoiceHint != null) tvVoiceHint.setText("English");
-            } else {
-                if (tvIconLangLabel != null) tvIconLangLabel.setText("Hinglish");
-                if (tvVoiceHint != null) tvVoiceHint.setText("Hinglish");
-            }
+            langModeIndex = (langModeIndex + 1) % 3;
+            updateLanguageLabels();
         });
 
         iconHighlight.setOnClickListener(v -> {
@@ -690,7 +739,7 @@ public class MainActivity extends AppCompatActivity {
     private void startSpeechRecognition(String promptText) {
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        if (isEnglishVoice) {
+        if ("EN".equals(getCurrentLangMode())) {
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN");
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-IN");
         } else {
@@ -992,7 +1041,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderSpannedCaption() {
         syncCharStylesLength(baseCaptionText.length());
-        String suffix = isEmojiOn ? " 🔥" : "";
+        String suffix = isEmojiOn ? (" " + pickContextualEmoji(baseCaptionText)) : "";
         SpannableStringBuilder ssb = new SpannableStringBuilder(baseCaptionText + suffix);
 
         for (int i = 0; i < baseCaptionText.length(); i++) {
