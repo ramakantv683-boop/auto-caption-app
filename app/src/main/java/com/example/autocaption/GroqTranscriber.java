@@ -2,7 +2,6 @@ package com.example.autocaption;
 
 import android.content.Context;
 import android.media.MediaCodec;
-import android.media.MediaCodecInfo;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
@@ -12,7 +11,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
-import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -68,7 +66,6 @@ public class GroqTranscriber {
 
         new Thread(() -> {
             File extractedAudio = null;
-            File compressedAudio = null;
             File fallbackFile = null;
             HttpURLConnection conn = null;
             try {
@@ -77,12 +74,6 @@ public class GroqTranscriber {
 
                 if (extractedAudio != null && extractedAudio.exists() && extractedAudio.length() > 0) {
                     uploadFile = extractedAudio;
-                    if (uploadFile.length() > MAX_GROQ_BYTES) {
-                        compressedAudio = compressAudioToSmallM4a(context, mediaUri);
-                        if (compressedAudio != null && compressedAudio.exists() && compressedAudio.length() > 0) {
-                            uploadFile = compressedAudio;
-                        }
-                    }
                 } else {
                     fallbackFile = copyUriToTempFile(context, mediaUri);
                     if (fallbackFile == null || !fallbackFile.exists() || fallbackFile.length() == 0) {
@@ -90,16 +81,10 @@ public class GroqTranscriber {
                         return;
                     }
                     uploadFile = fallbackFile;
-                    if (uploadFile.length() > MAX_GROQ_BYTES) {
-                        compressedAudio = compressAudioToSmallM4a(context, mediaUri);
-                        if (compressedAudio != null && compressedAudio.exists() && compressedAudio.length() > 0) {
-                            uploadFile = compressedAudio;
-                        }
-                    }
                 }
 
                 if (uploadFile.length() > MAX_GROQ_BYTES) {
-                    callback.onError("Audio ka size 25 MB se bada hai, thoda chhota video chunein");
+                    callback.onError("Audio 25 MB se bada hai, kam bitrate/chhota video chunein");
                     return;
                 }
 
@@ -179,7 +164,6 @@ public class GroqTranscriber {
             } finally {
                 if (conn != null) conn.disconnect();
                 deleteQuietly(extractedAudio);
-                deleteQuietly(compressedAudio);
                 deleteQuietly(fallbackFile);
             }
         }).start();
@@ -249,157 +233,6 @@ public class GroqTranscriber {
             try {
                 if (extractor != null) extractor.release();
             } catch (Exception ignored) {}
-        }
-    }
-
-    private static File compressAudioToSmallM4a(Context context, Uri uri) {
-        MediaExtractor extractor = null;
-        MediaCodec decoder = null;
-        MediaCodec encoder = null;
-        MediaMuxer muxer = null;
-        File outFile = null;
-
-        try {
-            extractor = new MediaExtractor();
-            extractor.setDataSource(context, uri, null);
-
-            int audioTrackIndex = -1;
-            MediaFormat inputFormat = null;
-            for (int i = 0; i < extractor.getTrackCount(); i++) {
-                MediaFormat fmt = extractor.getTrackFormat(i);
-                String mime = fmt.getString(MediaFormat.KEY_MIME);
-                if (mime != null && mime.startsWith("audio/")) {
-                    audioTrackIndex = i;
-                    inputFormat = fmt;
-                    break;
-                }
-            }
-            if (audioTrackIndex < 0 || inputFormat == null) return null;
-
-            extractor.selectTrack(audioTrackIndex);
-            String inMime = inputFormat.getString(MediaFormat.KEY_MIME);
-            int sampleRate = inputFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)
-                    ? inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 16000;
-
-            decoder = MediaCodec.createDecoderByType(inMime);
-            decoder.configure(inputFormat, null, null, 0);
-            decoder.start();
-
-            MediaFormat outFormat = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1);
-            outFormat.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
-            outFormat.setInteger(MediaFormat.KEY_BIT_RATE, 48000);
-
-            encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
-            encoder.configure(outFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            encoder.start();
-
-            outFile = new File(context.getCacheDir(), "groq_comp_" + System.currentTimeMillis() + ".m4a");
-            muxer = new MediaMuxer(outFile.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-
-            int muxTrack = -1;
-            boolean muxStarted = false;
-            boolean inputDone = false;
-            boolean decoderDone = false;
-            boolean encoderDone = false;
-
-            MediaCodec.BufferInfo decInfo = new MediaCodec.BufferInfo();
-            MediaCodec.BufferInfo encInfo = new MediaCodec.BufferInfo();
-            ByteArrayOutputStream pcmBuffer = new ByteArrayOutputStream();
-
-            while (!encoderDone) {
-                if (!inputDone) {
-                    int inIdx = decoder.dequeueInputBuffer(10000);
-                    if (inIdx >= 0) {
-                        ByteBuffer inBuf = decoder.getInputBuffer(inIdx);
-                        if (inBuf != null) {
-                            int size = extractor.readSampleData(inBuf, 0);
-                            if (size < 0) {
-                                decoder.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                                inputDone = true;
-                            } else {
-                                long pts = extractor.getSampleTime();
-                                decoder.queueInputBuffer(inIdx, 0, size, pts, 0);
-                                extractor.advance();
-                            }
-                        }
-                    }
-                }
-
-                if (!decoderDone) {
-                    int decOutIdx = decoder.dequeueOutputBuffer(decInfo, 10000);
-                    if (decOutIdx >= 0) {
-                        ByteBuffer decOutBuf = decoder.getOutputBuffer(decOutIdx);
-                        if (decOutBuf != null && decInfo.size > 0) {
-                            byte[] chunk = new byte[decInfo.size];
-                            decOutBuf.get(chunk);
-                            pcmBuffer.write(chunk);
-                        }
-                        decoder.releaseOutputBuffer(decOutIdx, false);
-                        if ((decInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                            decoderDone = true;
-                        }
-                    }
-                }
-
-                byte[] allPcm = pcmBuffer.toByteArray();
-                int offset = 0;
-                while (offset < allPcm.length) {
-                    int encInIdx = encoder.dequeueInputBuffer(10000);
-                    if (encInIdx < 0) break;
-                    ByteBuffer encInBuf = encoder.getInputBuffer(encInIdx);
-                    if (encInBuf != null) {
-                        encInBuf.clear();
-                        int toCopy = Math.min(encInBuf.remaining(), allPcm.length - offset);
-                        encInBuf.put(allPcm, offset, toCopy);
-                        offset += toCopy;
-                        encoder.queueInputBuffer(encInIdx, 0, toCopy, 0, 0);
-                    }
-                }
-                if (offset > 0) {
-                    ByteArrayOutputStream rem = new ByteArrayOutputStream();
-                    rem.write(allPcm, offset, allPcm.length - offset);
-                    pcmBuffer = rem;
-                }
-                if (decoderDone && pcmBuffer.size() == 0) {
-                    int encInIdx = encoder.dequeueInputBuffer(10000);
-                    if (encInIdx >= 0) {
-                        encoder.queueInputBuffer(encInIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                    }
-                }
-
-                int encOutIdx = encoder.dequeueOutputBuffer(encInfo, 10000);
-                if (encOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    if (!muxStarted) {
-                        muxTrack = muxer.addTrack(encoder.getOutputFormat());
-                        muxer.start();
-                        muxStarted = true;
-                    }
-                } else if (encOutIdx >= 0) {
-                    ByteBuffer encOutBuf = encoder.getOutputBuffer(encOutIdx);
-                    if (muxStarted && encOutBuf != null && encInfo.size > 0 && (encInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
-                        muxer.writeSampleData(muxTrack, encOutBuf, encInfo);
-                    }
-                    encoder.releaseOutputBuffer(encOutIdx, false);
-                    if ((encInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                        encoderDone = true;
-                    }
-                }
-            }
-
-            if (muxStarted) {
-                muxer.stop();
-                return outFile;
-            }
-            deleteQuietly(outFile);
-            return null;
-        } catch (Exception ignored) {
-            deleteQuietly(outFile);
-            return null;
-        } finally {
-            try { if (muxer != null) muxer.release(); } catch (Exception ignored) {}
-            try { if (encoder != null) { encoder.stop(); encoder.release(); } } catch (Exception ignored) {}
-            try { if (decoder != null) { decoder.stop(); decoder.release(); } } catch (Exception ignored) {}
-            try { if (extractor != null) extractor.release(); } catch (Exception ignored) {}
         }
     }
 
