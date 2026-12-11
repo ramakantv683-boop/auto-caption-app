@@ -136,7 +136,7 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void run() {
             if (videoView != null && tvTime != null && tvCaption != null) {
-                long currentPos = videoView.getCurrentPosition();
+                long currentPos = Math.max(0L, videoView.getCurrentPosition());
                 tvTime.setText(String.format(Locale.US, "%.1fs", currentPos / 1000f));
                 syncCaptionWithTime(currentPos);
             }
@@ -229,6 +229,8 @@ public class MainActivity extends AppCompatActivity {
         btnAddFont = findViewById(R.id.btnAddFont);
         btnPlayPause = findViewById(R.id.btnPlayPause);
 
+        setupVideoListeners();
+
         baseCaptionText = etCaptionInput.getText().toString();
         setBothTextInputs(baseCaptionText);
         syncCharStylesLength(baseCaptionText.length());
@@ -239,7 +241,7 @@ public class MainActivity extends AppCompatActivity {
         renderSpannedCaption();
         updateSelectionStatus();
 
-        captionSegments.add(new CaptionSegment(baseCaptionText, 0L, 30000L));
+        captionSegments.add(new CaptionSegment(baseCaptionText, 0L, 300000L));
         refreshTimelineUI();
 
         setupDockIcons();
@@ -337,6 +339,20 @@ public class MainActivity extends AppCompatActivity {
 
         setupDraggableCaption();
         handler.post(timeUpdater);
+    }
+
+    private void setupVideoListeners() {
+        if (videoView == null) return;
+        videoView.setOnPreparedListener(mp -> {
+            mp.setLooping(false);
+            bringControlsToFront();
+        });
+        videoView.setOnCompletionListener(mp -> {
+            if (btnPlayPause != null) {
+                btnPlayPause.setImageResource(android.R.drawable.ic_media_play);
+            }
+            activeSegment = null;
+        });
     }
 
     private String getCurrentLangMode() {
@@ -543,6 +559,9 @@ public class MainActivity extends AppCompatActivity {
                 setBothTextInputs(seg.text);
                 if (etStartSec != null) etStartSec.setText(String.format(Locale.US, "%.1f", seg.startMs / 1000f));
                 if (etEndSec != null) etEndSec.setText(String.format(Locale.US, "%.1f", seg.endMs / 1000f));
+                if (videoView != null) {
+                    videoView.seekTo((int) seg.startMs);
+                }
                 applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate));
                 renderSpannedCaption();
                 tvCaption.setVisibility(View.VISIBLE);
@@ -646,13 +665,32 @@ public class MainActivity extends AppCompatActivity {
                             runOnUiThread(() -> {
                                 isGeneratingAutoCc = false;
 
+                                StringBuilder combined = new StringBuilder();
+                                for (GroqTranscriber.SegmentResult s : segments) {
+                                    combined.append(" ").append(s.text);
+                                }
+                                String cleanLower = combined.toString()
+                                        .replaceAll("[^a-zA-Z0-9\\u0900-\\u097F\\s]", "")
+                                        .trim()
+                                        .toLowerCase(Locale.ROOT);
+                                if (segments.size() == 1 && ("muzik".equals(cleanLower) || "music".equals(cleanLower))) {
+                                    Toast.makeText(
+                                            MainActivity.this,
+                                            "Video mein sirf music/gaana mila, clear speech nahi mili",
+                                            Toast.LENGTH_LONG
+                                    ).show();
+                                }
+
                                 lastRawSegments.clear();
                                 lastRawSegments.addAll(segments);
                                 rebuildSegmentsFromRaw();
 
-                                if (videoView != null && !videoView.isPlaying()) {
-                                    videoView.start();
-                                    btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
+                                if (videoView != null) {
+                                    videoView.seekTo(0);
+                                    if (!videoView.isPlaying()) {
+                                        videoView.start();
+                                        btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
+                                    }
                                 }
                                 Toast.makeText(
                                         MainActivity.this,
@@ -1190,6 +1228,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void loadVideo(Uri uri) {
         selectedVideoUri = uri;
+        activeSegment = null;
         videoView.setVideoURI(uri);
         videoView.seekTo(100);
         btnPlayPause.setImageResource(android.R.drawable.ic_media_play);
