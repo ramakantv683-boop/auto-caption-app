@@ -356,28 +356,31 @@ public class MainActivity extends AppCompatActivity {
         if (text == null || text.trim().isEmpty()) return "✨";
         String lower = text.toLowerCase(Locale.ROOT);
 
-        if (lower.contains("music") || lower.contains("song") || lower.contains("gaana") || lower.contains("beat")) {
+        if (lower.contains("music") || lower.contains("song") || lower.contains("gaana") || lower.contains("beat") || lower.contains("muzik")) {
             return "🎵";
         }
-        if (lower.contains("neend") || lower.contains("sojao") || lower.contains("sleep") || lower.contains("raat") || lower.contains("3:00")) {
+        if (lower.contains("neend") || lower.contains("sojao") || lower.contains("sleep") || lower.contains("raat") || lower.contains("3:00") || lower.contains("night")) {
             return "🌙";
         }
-        if (lower.contains("love") || lower.contains("dil") || lower.contains("pyaar") || lower.contains("miss")) {
+        if (lower.contains("love") || lower.contains("dil") || lower.contains("pyaar") || lower.contains("miss") || lower.contains("heart")) {
             return "❤️";
         }
-        if (lower.contains("acch") || lower.contains("acha") || lower.contains("mast") || lower.contains("best") || lower.contains("great") || lower.contains("अच्छा")) {
+        if (lower.contains("acch") || lower.contains("acha") || lower.contains("mast") || lower.contains("best") || lower.contains("great") || lower.contains("अच्छा") || lower.contains("fire")) {
             return "🔥";
         }
-        if (lower.contains("has") || lower.contains("laugh") || lower.contains("joke") || lower.contains("funny")) {
+        if (lower.contains("has") || lower.contains("laugh") || lower.contains("joke") || lower.contains("funny") || lower.contains("lol")) {
             return "😂";
         }
-        if (lower.contains("sad") || lower.contains("dukhi") || lower.contains("rona") || lower.contains("dard")) {
+        if (lower.contains("sad") || lower.contains("dukhi") || lower.contains("rona") || lower.contains("dard") || lower.contains("cry")) {
             return "😔";
         }
-        if (lower.contains("goal") || lower.contains("mehnat") || lower.contains("focus") || lower.contains("sapna")) {
+        if (lower.contains("goal") || lower.contains("mehnat") || lower.contains("focus") || lower.contains("sapna") || lower.contains("work") || lower.contains("life")) {
             return "🎯";
         }
-        return "✨";
+        if (lower.contains("din") || lower.contains("subah") || lower.contains("morning") || lower.contains("day")) {
+            return "☀️";
+        }
+        return "⚡";
     }
 
     private void applySmartFocusHighlight(String text, boolean withBackground) {
@@ -456,8 +459,9 @@ public class MainActivity extends AppCompatActivity {
         refreshTimelineUI();
         if (!captionSegments.isEmpty()) {
             CaptionSegment first = captionSegments.get(0);
-            setBothTextInputs(first.text);
-            applySmartFocusHighlight(first.text, "FOCUS_BOX".equals(currentTemplate));
+            activeSegment = first;
+            baseCaptionText = first.text;
+            applySmartFocusHighlight(baseCaptionText, "FOCUS_BOX".equals(currentTemplate));
             renderSpannedCaption();
             tvCaption.setVisibility(View.VISIBLE);
             tvCaption.bringToFront();
@@ -641,19 +645,6 @@ public class MainActivity extends AppCompatActivity {
                         public void onSuccess(List<GroqTranscriber.SegmentResult> segments) {
                             runOnUiThread(() -> {
                                 isGeneratingAutoCc = false;
-
-                                String combined = "";
-                                for (GroqTranscriber.SegmentResult s : segments) {
-                                    combined = (combined + " " + s.text).trim();
-                                }
-                                String cleanLower = combined.replaceAll("[^a-zA-Z0-9\\u0900-\\u097F\\s]", "").trim().toLowerCase(Locale.ROOT);
-                                if (segments.size() == 1 && ("muzik".equals(cleanLower) || "music".equals(cleanLower))) {
-                                    Toast.makeText(
-                                            MainActivity.this,
-                                            "Video mein sirf music/gaana mila, clear speech nahi mili",
-                                            Toast.LENGTH_LONG
-                                    ).show();
-                                }
 
                                 lastRawSegments.clear();
                                 lastRawSegments.addAll(segments);
