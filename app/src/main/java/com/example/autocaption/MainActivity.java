@@ -8,7 +8,6 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.PointF;
 import android.graphics.Rect;
@@ -17,7 +16,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.OpenableColumns;
 import android.speech.RecognizerIntent;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
@@ -65,14 +63,12 @@ public class MainActivity extends AppCompatActivity {
     private static class CaptionSegment {
         final String id;
         String text;
-        String sentenceContext;
         long startMs;
         long endMs;
 
-        CaptionSegment(String id, String text, String sentenceContext, long startMs, long endMs) {
+        CaptionSegment(String id, String text, long startMs, long endMs) {
             this.id = id;
             this.text = text;
-            this.sentenceContext = sentenceContext;
             this.startMs = startMs;
             this.endMs = endMs;
         }
@@ -165,16 +161,15 @@ public class MainActivity extends AppCompatActivity {
     private boolean isSyncingText = false;
     private boolean isGeneratingAutoCc = false;
     private Uri selectedVideoUri = null;
+    private Uri manualPhotoUri = null;
     private long videoDurationMs = 0L;
     private String baseCaptionText = "";
-    private String currentEmojiContext = "";
     private Typeface currentFont = Typeface.DEFAULT;
 
     private final TypographyPlacementController placementController = new TypographyPlacementController();
     private final List<CharStyle> charStyles = new ArrayList<>();
     private final List<CaptionSegment> captionSegments = new ArrayList<>();
     private final List<GroqTranscriber.SegmentResult> lastRawSegments = new ArrayList<>();
-    private final List<ReactionImageMatcher.ReactionPhoto> reactionPhotos = new ArrayList<>();
     private CaptionSegment activeSegment = null;
     private ValueAnimator wipeAnimator;
 
@@ -199,24 +194,17 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
 
-    private final ActivityResultLauncher<String> pickPhotosLauncher =
-            registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
-                if (uris != null && !uris.isEmpty()) {
-                    reactionPhotos.clear();
-                    for (Uri u : uris) {
-                        String label = queryDisplayName(u);
-                        ReactionImageMatcher.Mood mood = ReactionImageMatcher.detectMoodFromLabel(label);
-                        reactionPhotos.add(new ReactionImageMatcher.ReactionPhoto(u, label, mood));
+    private final ActivityResultLauncher<String> pickPhotoLauncher =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+                if (uri != null) {
+                    manualPhotoUri = uri;
+                    if (ivReactionPhoto != null) {
+                        ivReactionPhoto.setVisibility(View.VISIBLE);
+                        ivReactionPhoto.setImageURI(uri);
                     }
                     updateBadgeLabels();
-                    if (!reactionPhotos.isEmpty()) {
-                        showReactionPhoto(reactionPhotos.get(0));
-                        Toast.makeText(
-                                this,
-                                reactionPhotos.size() + " reaction photos load ho gayi!",
-                                Toast.LENGTH_SHORT
-                        ).show();
-                    }
+                    bringControlsToFront();
+                    Toast.makeText(this, "Photo add ho gayi — drag karke set karein", Toast.LENGTH_SHORT).show();
                 }
             });
 
@@ -235,11 +223,9 @@ public class MainActivity extends AppCompatActivity {
                     if (matches != null && !matches.isEmpty()) {
                         String spokenText = matches.get(0).trim();
                         if (!spokenText.isEmpty()) {
-                            currentEmojiContext = spokenText;
                             setBothTextInputs(spokenText);
                             applyActiveBoxStyleToText(baseCaptionText);
                             renderSpannedCaption();
-                            syncReactionPhotoForText(spokenText, 0);
                             applyPlacementForSegment(null);
                             tvCaption.setVisibility(View.VISIBLE);
                             bringControlsToFront();
@@ -287,9 +273,6 @@ public class MainActivity extends AppCompatActivity {
                 isSyncingText = true;
                 String newText = s.toString();
                 baseCaptionText = newText;
-                if (currentEmojiContext.isEmpty()) {
-                    currentEmojiContext = newText;
-                }
                 if (etCaptionInput != null && !newText.equals(etCaptionInput.getText().toString())) {
                     etCaptionInput.setText(newText);
                 }
@@ -301,7 +284,6 @@ public class MainActivity extends AppCompatActivity {
                 if (!baseCaptionText.trim().isEmpty()) {
                     tvCaption.setVisibility(View.VISIBLE);
                     renderSpannedCaption();
-                    syncReactionPhotoForText(baseCaptionText, 0);
                     bringControlsToFront();
                 } else {
                     tvCaption.setVisibility(View.INVISIBLE);
@@ -323,14 +305,12 @@ public class MainActivity extends AppCompatActivity {
             String entered = etCaptionInput.getText().toString().trim();
             if (!entered.isEmpty()) {
                 long[] range = parseStartEndMs();
-                currentEmojiContext = entered;
                 setBothTextInputs(entered);
                 captionSegments.clear();
-                captionSegments.add(new CaptionSegment("seg_0", entered, entered, range[0], range[1]));
+                captionSegments.add(new CaptionSegment("seg_0", entered, range[0], range[1]));
                 refreshTimelineUI();
                 applyActiveBoxStyleToText(baseCaptionText);
                 renderSpannedCaption();
-                syncReactionPhotoForText(entered, 0);
                 applyPlacementForSegment(captionSegments.get(0));
                 tvCaption.setVisibility(View.VISIBLE);
                 bringControlsToFront();
@@ -346,9 +326,8 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 long[] range = parseStartEndMs();
-                currentEmojiContext = entered;
                 String segId = "seg_" + captionSegments.size();
-                captionSegments.add(new CaptionSegment(segId, entered, entered, range[0], range[1]));
+                captionSegments.add(new CaptionSegment(segId, entered, range[0], range[1]));
 
                 double nextStartSec = range[1] / 1000.0;
                 double nextEndSec = nextStartSec + 3.0;
@@ -613,38 +592,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void syncReactionPhotoForText(String spokenText, int index) {
-        if (reactionPhotos.isEmpty() || ivReactionPhoto == null) return;
-        ReactionImageMatcher.ReactionPhoto best =
-                ReactionImageMatcher.pickBestPhoto(reactionPhotos, spokenText, index);
-        if (best != null) {
-            showReactionPhoto(best);
-        }
-    }
-
-    private void showReactionPhoto(ReactionImageMatcher.ReactionPhoto photo) {
-        if (photo == null || photo.uri == null || ivReactionPhoto == null) return;
-        ivReactionPhoto.setVisibility(View.VISIBLE);
-        ivReactionPhoto.setImageURI(photo.uri);
-        bringControlsToFront();
-    }
-
-    private String queryDisplayName(Uri uri) {
-        String result = "";
-        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0) {
-                    result = cursor.getString(idx);
-                }
-            }
-        } catch (Exception ignored) {}
-        if (result == null || result.isEmpty()) {
-            result = uri.getLastPathSegment() != null ? uri.getLastPathSegment() : "";
-        }
-        return result;
-    }
-
     private void setupCategoryAndAnimationButtons() {
         bindCategoryBtn(R.id.btnCatAll, "ALL");
         bindCategoryBtn(R.id.btnCatHappyLaugh, "HAPPY_LAUGH");
@@ -812,7 +759,8 @@ public class MainActivity extends AppCompatActivity {
             tvActiveTemplateBadge.setText("Box: " + activeBox.title);
         }
         if (tvTimelineSummary != null) {
-            tvTimelineSummary.setText(captionSegments.size() + " blocks • " + reactionPhotos.size() + " photos");
+            String photoStatus = (manualPhotoUri != null) ? "1 photo" : "0 photo";
+            tvTimelineSummary.setText(captionSegments.size() + " blocks • " + photoStatus);
         }
     }
 
@@ -844,27 +792,22 @@ public class MainActivity extends AppCompatActivity {
         if (tvVoiceHint != null) tvVoiceHint.setText(label);
     }
 
-    private String pickContextualEmoji(String currentText, String sentenceContext) {
-        ReactionImageMatcher.Mood mood = ReactionImageMatcher.detectMoodFromText(
-                (currentText == null ? "" : currentText) + " " + (sentenceContext == null ? "" : sentenceContext)
-        );
-        switch (mood) {
-            case LAUGH:
-                return "😂";
-            case HAPPY:
-                return "😊";
-            case SAD:
-                return "💔";
-            case LOVE:
-                return "❤️";
-            case NIGHT:
-                return "🌙";
-            case ENERGETIC:
-                return "🔥";
-            case GENERAL:
-            default:
-                return "✨";
+    private String pickContextualEmoji(String text) {
+        if (text == null || text.trim().isEmpty()) return "✨";
+        String lower = text.toLowerCase(Locale.ROOT);
+        if (lower.contains("has") || lower.contains("laugh") || lower.contains("joke") || lower.contains("funny") || lower.contains("lol")) {
+            return "😂";
         }
+        if (lower.contains("love") || lower.contains("dil") || lower.contains("pyaar") || lower.contains("miss")) {
+            return "❤️";
+        }
+        if (lower.contains("sad") || lower.contains("dukhi") || lower.contains("rona") || lower.contains("dard")) {
+            return "😔";
+        }
+        if (lower.contains("raat") || lower.contains("night") || lower.contains("neend")) {
+            return "🌙";
+        }
+        return "✨";
     }
 
     private void rebuildSegmentsFromRaw() {
@@ -889,7 +832,6 @@ public class MainActivity extends AppCompatActivity {
                     captionSegments.add(new CaptionSegment(
                             "seg_" + (segCounter++),
                             validWords.get(wIdx),
-                            seg.text,
                             wStart,
                             wEnd
                     ));
@@ -898,7 +840,7 @@ public class MainActivity extends AppCompatActivity {
         } else {
             for (int i = 0; i < lastRawSegments.size(); i++) {
                 GroqTranscriber.SegmentResult seg = lastRawSegments.get(i);
-                captionSegments.add(new CaptionSegment("seg_" + i, seg.text, seg.text, seg.startMs, seg.endMs));
+                captionSegments.add(new CaptionSegment("seg_" + i, seg.text, seg.startMs, seg.endMs));
             }
         }
 
@@ -908,10 +850,8 @@ public class MainActivity extends AppCompatActivity {
             CaptionSegment first = captionSegments.get(0);
             activeSegment = first;
             baseCaptionText = first.text;
-            currentEmojiContext = first.sentenceContext;
             applyActiveBoxStyleToText(baseCaptionText);
             renderSpannedCaption();
-            syncReactionPhotoForText(first.sentenceContext, 0);
             applyPlacementForSegment(first);
             tvCaption.setVisibility(View.VISIBLE);
             bringControlsToFront();
@@ -950,7 +890,6 @@ public class MainActivity extends AppCompatActivity {
 
         for (int i = 0; i < captionSegments.size(); i++) {
             CaptionSegment seg = captionSegments.get(i);
-            final int segIndex = i;
 
             if (timelineBlocksRow != null) {
                 TextView pill = new TextView(this);
@@ -969,7 +908,7 @@ public class MainActivity extends AppCompatActivity {
                 pillLp.setMargins(0, 0, dpToPx(6), 0);
                 pill.setLayoutParams(pillLp);
 
-                pill.setOnClickListener(v -> jumpToSegment(seg, segIndex));
+                pill.setOnClickListener(v -> jumpToSegment(seg));
                 timelineBlocksRow.addView(pill);
             }
 
@@ -990,16 +929,15 @@ public class MainActivity extends AppCompatActivity {
                 lp.setMargins(0, 0, 0, 4);
                 row.setLayoutParams(lp);
 
-                row.setOnClickListener(v -> jumpToSegment(seg, segIndex));
+                row.setOnClickListener(v -> jumpToSegment(seg));
                 timelineListContainer.addView(row);
             }
         }
         updateBadgeLabels();
     }
 
-    private void jumpToSegment(CaptionSegment seg, int index) {
+    private void jumpToSegment(CaptionSegment seg) {
         activeSegment = seg;
-        currentEmojiContext = seg.sentenceContext;
         setBothTextInputs(seg.text);
         if (etStartSec != null) etStartSec.setText(String.format(Locale.US, "%.1f", seg.startMs / 1000f));
         if (etEndSec != null) etEndSec.setText(String.format(Locale.US, "%.1f", seg.endMs / 1000f));
@@ -1008,7 +946,6 @@ public class MainActivity extends AppCompatActivity {
         }
         applyActiveBoxStyleToText(baseCaptionText);
         renderSpannedCaption();
-        syncReactionPhotoForText(seg.sentenceContext, index);
         applyPlacementForSegment(seg);
         tvCaption.setVisibility(View.VISIBLE);
         bringControlsToFront();
@@ -1022,7 +959,6 @@ public class MainActivity extends AppCompatActivity {
         }
 
         CaptionSegment matched = null;
-        int matchedIndex = 0;
         for (int i = 0; i < captionSegments.size(); i++) {
             CaptionSegment seg = captionSegments.get(i);
             long nextStart = (i + 1 < captionSegments.size())
@@ -1030,7 +966,6 @@ public class MainActivity extends AppCompatActivity {
                     : (seg.endMs + 1500L);
             if (currentPos >= seg.startMs && currentPos <= Math.max(seg.endMs, nextStart - 1L)) {
                 matched = seg;
-                matchedIndex = i;
                 break;
             }
         }
@@ -1040,10 +975,8 @@ public class MainActivity extends AppCompatActivity {
             if (activeSegment != matched) {
                 activeSegment = matched;
                 baseCaptionText = matched.text;
-                currentEmojiContext = matched.sentenceContext;
                 applyActiveBoxStyleToText(baseCaptionText);
                 renderSpannedCaption();
-                syncReactionPhotoForText(matched.sentenceContext, matchedIndex);
                 applyPlacementForSegment(matched);
                 bringControlsToFront();
                 playSelectedAnimation();
@@ -1144,7 +1077,7 @@ public class MainActivity extends AppCompatActivity {
         if (iconPhotos != null) {
             iconPhotos.setOnClickListener(v -> {
                 highlightDockIcon(v);
-                pickPhotosLauncher.launch("image/*");
+                pickPhotoLauncher.launch("image/*");
             });
         }
 
@@ -1509,7 +1442,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         syncCharStylesLength(baseCaptionText.length());
-        String suffix = isEmojiOn ? (" " + pickContextualEmoji(baseCaptionText, currentEmojiContext)) : "";
+        String suffix = isEmojiOn ? (" " + pickContextualEmoji(baseCaptionText)) : "";
         SpannableStringBuilder ssb = new SpannableStringBuilder(baseCaptionText + suffix);
 
         if (activeBoxBg != null) {
