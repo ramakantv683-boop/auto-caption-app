@@ -949,7 +949,7 @@
                         android:layout_width="22dp"
                         android:layout_height="22dp"
                         android:contentDescription="Split"
-                        android:src="@android:drawable/ic_menu_cut" />
+                        android:src="@android:drawable/ic_menu_edit" />
 
                     <TextView
                         android:layout_width="wrap_content"
