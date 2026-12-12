@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/rootCanvas"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#08080C">
+    android:background="#08080C"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
     <!-- Top Header Bar -->
     <LinearLayout
         android:id="@+id/topStudioBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="top"
-        android:layout_marginTop="34dp"
-        android:background="#E608080C"
+        android:background="#0C0B12"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
+        android:paddingStart="10dp"
         android:paddingTop="8dp"
-        android:paddingEnd="12dp"
+        android:paddingEnd="10dp"
         android:paddingBottom="8dp">
 
         <ImageButton
@@ -34,9 +34,9 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:background="#171622"
-            android:paddingStart="9dp"
+            android:paddingStart="8dp"
             android:paddingTop="5dp"
-            android:paddingEnd="9dp"
+            android:paddingEnd="8dp"
             android:paddingBottom="5dp"
             android:text="Hinglish"
             android:textColor="#FFD60A"
@@ -76,6 +76,7 @@
             android:layout_width="wrap_content"
             android:layout_height="34dp"
             android:backgroundTint="#FF2A55"
+            android:minWidth="0dp"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:text="Done"
@@ -89,9 +90,9 @@
     <FrameLayout
         android:id="@+id/previewStage"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_marginTop="88dp"
-        android:layout_marginBottom="326dp">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#08080C">
 
         <VideoView
             android:id="@+id/videoView"
@@ -131,8 +132,6 @@
         android:id="@+id/editorPanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:layout_marginBottom="216dp"
         android:background="#FC12111A"
         android:orientation="vertical"
         android:padding="10dp"
@@ -166,6 +165,7 @@
                     android:id="@+id/btnClearEffect"
                     android:layout_width="wrap_content"
                     android:layout_height="32dp"
+                    android:minWidth="0dp"
                     android:text="None"
                     android:textAllCaps="false"
                     android:textSize="11sp" />
@@ -191,19 +191,19 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
-                    <Button android:id="@+id/btnFxCatAll" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Hot" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnFxCatMotion" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:text="Motion" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnFxCatShake" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:text="Shake" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnFxCatZoom" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:text="Zoom" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnFxCatGlow" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:text="Glow" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnFxCatRetro" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:text="Retro" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnFxCatBeat" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:text="Beat" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnFxCatAll" android:layout_width="wrap_content" android:layout_height="32dp" android:minWidth="0dp" android:text="Hot" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnFxCatMotion" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="Motion" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnFxCatShake" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="Shake" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnFxCatZoom" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="Zoom" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnFxCatGlow" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="Glow" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnFxCatRetro" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="Retro" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnFxCatBeat" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="Beat" android:textAllCaps="false" android:textSize="11sp" />
                 </LinearLayout>
             </HorizontalScrollView>
 
             <ScrollView
                 android:layout_width="match_parent"
-                android:layout_height="170dp"
+                android:layout_height="150dp"
                 android:layout_marginTop="6dp">
 
                 <LinearLayout
@@ -271,6 +271,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
+                    android:minWidth="0dp"
                     android:text="Set Dur"
                     android:textAllCaps="false" />
             </LinearLayout>
@@ -303,6 +304,7 @@
                     android:id="@+id/btnCloseAiSheet"
                     android:layout_width="wrap_content"
                     android:layout_height="34dp"
+                    android:minWidth="0dp"
                     android:text="✕" />
             </LinearLayout>
 
@@ -455,16 +457,16 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
-                    <Button android:id="@+id/btnCatAll" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#FF2A55" android:text="All Boxes" android:textAllCaps="false" android:textSize="12sp" />
-                    <Button android:id="@+id/btnCatHappyLaugh" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="4dp" android:text="Happy / Laugh" android:textAllCaps="false" android:textSize="12sp" />
-                    <Button android:id="@+id/btnCatMood" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="4dp" android:text="Love / Sad / Night" android:textAllCaps="false" android:textSize="12sp" />
-                    <Button android:id="@+id/btnCatScatter" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="4dp" android:text="Scatter / Punch" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnCatAll" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#FF2A55" android:minWidth="0dp" android:text="All Boxes" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnCatHappyLaugh" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="Happy / Laugh" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnCatMood" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="Love / Sad / Night" android:textAllCaps="false" android:textSize="12sp" />
+                    <Button android:id="@+id/btnCatScatter" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="Scatter / Punch" android:textAllCaps="false" android:textSize="12sp" />
                 </LinearLayout>
             </HorizontalScrollView>
 
             <ScrollView
                 android:layout_width="match_parent"
-                android:layout_height="136dp"
+                android:layout_height="120dp"
                 android:layout_marginTop="6dp">
 
                 <LinearLayout
@@ -493,24 +495,24 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
-                    <Button android:id="@+id/btnAnimPopIn" android:layout_width="wrap_content" android:layout_height="34dp" android:text="Pop In" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimSlideUp" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Slide Up" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimSlideDown" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Slide Down" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimSlideLeft" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Slide Left" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimSlideRight" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Slide Right" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimWipeReveal" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Wipe Reveal" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimZoomIn" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Zoom In" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimZoomOut" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Zoom Out" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimFadeIn" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Fade In" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimDropBounce" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Drop Bounce" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimTiltSwing" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Tilt Swing" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimPulseBeat" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Pulse Beat" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimShakeHit" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Shake Hit" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimFloatSway" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Float Sway" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimHighlightFlash" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Highlight Flash" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimFadeOut" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Fade Out" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimSlideOut" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Slide Out" android:textAllCaps="false" android:textSize="11sp" />
-                    <Button android:id="@+id/btnAnimShrinkOut" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:text="Shrink Out" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimPopIn" android:layout_width="wrap_content" android:layout_height="34dp" android:minWidth="0dp" android:text="Pop In" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimSlideUp" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Slide Up" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimSlideDown" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Slide Down" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimSlideLeft" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Slide Left" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimSlideRight" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Slide Right" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimWipeReveal" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Wipe Reveal" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimZoomIn" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Zoom In" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimZoomOut" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Zoom Out" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimFadeIn" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Fade In" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimDropBounce" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Drop Bounce" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimTiltSwing" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Tilt Swing" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimPulseBeat" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Pulse Beat" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimShakeHit" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Shake Hit" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimFloatSway" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Float Sway" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimHighlightFlash" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Highlight Flash" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimFadeOut" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Fade Out" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimSlideOut" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Slide Out" android:textAllCaps="false" android:textSize="11sp" />
+                    <Button android:id="@+id/btnAnimShrinkOut" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Shrink Out" android:textAllCaps="false" android:textSize="11sp" />
                 </LinearLayout>
             </HorizontalScrollView>
         </LinearLayout>
@@ -547,6 +549,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
+                    android:minWidth="0dp"
                     android:text="Set" />
             </LinearLayout>
 
@@ -591,12 +594,13 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
+                    android:minWidth="0dp"
                     android:text="+ Line" />
             </LinearLayout>
 
             <ScrollView
                 android:layout_width="match_parent"
-                android:layout_height="88dp"
+                android:layout_height="76dp"
                 android:layout_marginTop="6dp"
                 android:background="#171522"
                 android:padding="6dp">
@@ -676,15 +680,15 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button android:id="@+id/btnColorYellow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Yellow" />
-                <Button android:id="@+id/btnColorCyan" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Cyan" />
-                <Button android:id="@+id/btnColorOrange" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Orange" />
-                <Button android:id="@+id/btnColorRed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Red" />
-                <Button android:id="@+id/btnColorGreen" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Green" />
-                <Button android:id="@+id/btnColorPink" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Pink" />
-                <Button android:id="@+id/btnColorBlue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Blue" />
-                <Button android:id="@+id/btnColorPurple" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Purple" />
-                <Button android:id="@+id/btnColorWhite" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="White" />
+                <Button android:id="@+id/btnColorYellow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="0dp" android:text="Yellow" />
+                <Button android:id="@+id/btnColorCyan" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Cyan" />
+                <Button android:id="@+id/btnColorOrange" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Orange" />
+                <Button android:id="@+id/btnColorRed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Red" />
+                <Button android:id="@+id/btnColorGreen" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Green" />
+                <Button android:id="@+id/btnColorPink" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Pink" />
+                <Button android:id="@+id/btnColorBlue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Blue" />
+                <Button android:id="@+id/btnColorPurple" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Purple" />
+                <Button android:id="@+id/btnColorWhite" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="White" />
             </LinearLayout>
         </HorizontalScrollView>
 
@@ -702,14 +706,14 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button android:id="@+id/btnAddFont" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+ Font" />
-                <Button android:id="@+id/btnFontDefault" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Default" />
-                <Button android:id="@+id/btnFontBoldStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Bold" />
-                <Button android:id="@+id/btnFontItalic" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Italic" />
-                <Button android:id="@+id/btnFontBoldItalic" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Bold Italic" />
-                <Button android:id="@+id/btnFontSans" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Sans" />
-                <Button android:id="@+id/btnFontSerif" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Serif" />
-                <Button android:id="@+id/btnFontMono" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Mono" />
+                <Button android:id="@+id/btnAddFont" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="0dp" android:text="+ Font" />
+                <Button android:id="@+id/btnFontDefault" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Default" />
+                <Button android:id="@+id/btnFontBoldStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Bold" />
+                <Button android:id="@+id/btnFontItalic" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Italic" />
+                <Button android:id="@+id/btnFontBoldItalic" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Bold Italic" />
+                <Button android:id="@+id/btnFontSans" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Sans" />
+                <Button android:id="@+id/btnFontSerif" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Serif" />
+                <Button android:id="@+id/btnFontMono" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Mono" />
             </LinearLayout>
         </HorizontalScrollView>
 
@@ -727,11 +731,11 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button android:id="@+id/btnAnimSubPop" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pop In" />
-                <Button android:id="@+id/btnAnimSubSlideUp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Slide Up" />
-                <Button android:id="@+id/btnAnimSubBounce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Drop Bounce" />
-                <Button android:id="@+id/btnAnimSubShake" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Shake Hit" />
-                <Button android:id="@+id/btnAnimSubFloat" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="Float Sway" />
+                <Button android:id="@+id/btnAnimSubPop" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="0dp" android:text="Pop In" />
+                <Button android:id="@+id/btnAnimSubSlideUp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Slide Up" />
+                <Button android:id="@+id/btnAnimSubBounce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Drop Bounce" />
+                <Button android:id="@+id/btnAnimSubShake" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Shake Hit" />
+                <Button android:id="@+id/btnAnimSubFloat" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:minWidth="0dp" android:text="Float Sway" />
             </LinearLayout>
         </HorizontalScrollView>
     </LinearLayout>
@@ -741,8 +745,7 @@
         android:id="@+id/bottomBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:background="#FA08080C"
+        android:background="#0B0A11"
         android:orientation="vertical"
         android:paddingTop="6dp"
         android:paddingBottom="8dp">
@@ -769,7 +772,7 @@
                 android:id="@+id/btnUndo"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="10dp"
                 android:background="#171622"
                 android:contentDescription="Undo"
                 android:src="@android:drawable/ic_menu_revert" />
@@ -778,7 +781,7 @@
                 android:id="@+id/btnPlayPause"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="8dp"
                 android:background="#1F1C2E"
                 android:contentDescription="Play/Pause"
                 android:src="@android:drawable/ic_media_play" />
@@ -787,7 +790,7 @@
                 android:id="@+id/btnExpandPreview"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="8dp"
                 android:background="#171622"
                 android:contentDescription="Expand"
                 android:src="@android:drawable/ic_menu_crop" />
@@ -796,7 +799,7 @@
                 android:id="@+id/tvActiveTemplateBadge"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:gravity="end"
@@ -1275,4 +1278,4 @@
         </HorizontalScrollView>
     </LinearLayout>
 
-</FrameLayout>
+</LinearLayout>
