@@ -9,6 +9,8 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.PointF;
 import android.graphics.Rect;
 import android.graphics.Typeface;
@@ -61,7 +63,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static class CaptionSegment {
-        final String id;
+        String id;
         String text;
         long startMs;
         long endMs;
@@ -74,6 +76,22 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private static class ImageClip {
+        String id;
+        final Uri uri;
+        long startMs;
+        long endMs;
+        String effectId;
+
+        ImageClip(String id, Uri uri, long startMs, long endMs, String effectId) {
+            this.id = id;
+            this.uri = uri;
+            this.startMs = startMs;
+            this.endMs = endMs;
+            this.effectId = effectId;
+        }
+    }
+
     private ViewGroup rootCanvas;
     private VideoView videoView;
     private ImageView ivReactionPhoto;
@@ -83,6 +101,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvVoiceHint;
     private TextView tvTimelineSummary;
     private TextView tvActiveTemplateBadge;
+    private TextView tvEffectCountLabel;
     private TextView tvIconLangLabel;
     private TextView tvIconEmojiLabel;
     private TextView tvSheetSpokenLang;
@@ -91,10 +110,14 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvCardGranularity;
     private LinearLayout timelineListContainer;
     private LinearLayout timelineBlocksRow;
+    private LinearLayout imageTimelineRow;
     private LinearLayout templateGridContainer;
+    private LinearLayout effectsGridContainer;
 
     private View editorPanel;
     private View bottomBar;
+    private View panelEffect;
+    private View panelImageTiming;
     private View panelAiCaptionsSheet;
     private View panelCaptionInput;
     private View panelHighlight;
@@ -103,9 +126,14 @@ public class MainActivity extends AppCompatActivity {
     private View panelAnimation;
     private View panelTemplate;
 
+    private View iconCanvas;
     private View iconPickVideo;
     private View iconPhotos;
     private View iconCaptionText;
+    private View iconEffect;
+    private View iconFilter;
+    private View iconSplit;
+    private View iconDelete;
     private View iconAutoCaption;
     private View iconVoiceMic;
     private View iconLang;
@@ -122,8 +150,12 @@ public class MainActivity extends AppCompatActivity {
     private EditText etStyleText;
     private EditText etStartSec;
     private EditText etEndSec;
+    private EditText etImgStartSec;
+    private EditText etImgEndSec;
     private Button btnApplyCaption;
     private Button btnAddTimelineLine;
+    private Button btnApplyImgTiming;
+    private Button btnClearEffect;
     private Button btnSelectWord;
     private Button btnSelectAll;
     private Button btnClearSel;
@@ -145,7 +177,12 @@ public class MainActivity extends AppCompatActivity {
     private int langModeIndex = 0; // 0 = HINGLISH, 1 = HINDI, 2 = EN
     private int translateModeIndex = 0; // 0 = OFF, 1 = HINGLISH, 2 = HINDI, 3 = EN
     private String activeCategoryTab = "ALL";
+    private String activeEffectCategory = "ALL";
     private String splitMode = "LINE_BY_LINE"; // LINE_BY_LINE or WORD_BY_WORD
+    private String activeEffectId = null;
+    private String activeSelectionTarget = "IMAGE"; // "IMAGE" or "TEXT"
+    private int canvasAspectIndex = 0; // 0 = Fit, 1 = 9:16, 2 = 4:5, 3 = 1:1
+    private int filterModeIndex = 0; // 0 = Normal, 1 = Vivid, 2 = Warm, 3 = Cool, 4 = Mono
 
     private TypographyStyleCatalog.TemplateBox activeBox =
             TypographyStyleCatalog.getAllTemplates().get(0);
@@ -161,8 +198,8 @@ public class MainActivity extends AppCompatActivity {
     private boolean isSyncingText = false;
     private boolean isGeneratingAutoCc = false;
     private Uri selectedVideoUri = null;
-    private Uri manualPhotoUri = null;
     private long videoDurationMs = 0L;
+    private long virtualClockMs = 0L;
     private String baseCaptionText = "";
     private Typeface currentFont = Typeface.DEFAULT;
 
@@ -170,7 +207,9 @@ public class MainActivity extends AppCompatActivity {
     private final List<CharStyle> charStyles = new ArrayList<>();
     private final List<CaptionSegment> captionSegments = new ArrayList<>();
     private final List<GroqTranscriber.SegmentResult> lastRawSegments = new ArrayList<>();
+    private final List<ImageClip> imageClips = new ArrayList<>();
     private CaptionSegment activeSegment = null;
+    private ImageClip activeImageClip = null;
     private ValueAnimator wipeAnimator;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -178,9 +217,20 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void run() {
             if (videoView != null && tvTime != null && tvCaption != null) {
-                long currentPos = Math.max(0L, videoView.getCurrentPosition());
-                long dur = Math.max(videoDurationMs, Math.max(0L, videoView.getDuration()));
+                long currentPos;
+                long dur;
+                if (selectedVideoUri != null) {
+                    currentPos = Math.max(0L, videoView.getCurrentPosition());
+                    dur = Math.max(videoDurationMs, Math.max(0L, videoView.getDuration()));
+                } else {
+                    if (videoView.isPlaying()) {
+                        virtualClockMs += 100L;
+                    }
+                    currentPos = virtualClockMs;
+                    dur = computeTotalTimelineMs();
+                }
                 tvTime.setText(formatClock(currentPos) + "/" + formatClock(dur));
+                syncImageWithTime(currentPos);
                 syncTypographyWithTime(currentPos);
             }
             handler.postDelayed(this, 100);
@@ -194,17 +244,44 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
 
-    private final ActivityResultLauncher<String> pickPhotoLauncher =
-            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
-                if (uri != null) {
-                    manualPhotoUri = uri;
-                    if (ivReactionPhoto != null) {
-                        ivReactionPhoto.setVisibility(View.VISIBLE);
-                        ivReactionPhoto.setImageURI(uri);
+    private final ActivityResultLauncher<String> pickPhotosLauncher =
+            registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
+                if (uris != null && !uris.isEmpty()) {
+                    long cursorStart = 0L;
+                    if (!imageClips.isEmpty()) {
+                        cursorStart = imageClips.get(imageClips.size() - 1).endMs;
                     }
+                    long stepMs = 3000L;
+                    ImageClip firstAdded = null;
+
+                    for (int i = 0; i < uris.size(); i++) {
+                        Uri u = uris.get(i);
+                        long sMs = cursorStart + (i * stepMs);
+                        long eMs = sMs + stepMs;
+                        ImageClip clip = new ImageClip(
+                                "img_" + System.currentTimeMillis() + "_" + i,
+                                u,
+                                sMs,
+                                eMs,
+                                activeEffectId
+                        );
+                        imageClips.add(clip);
+                        if (firstAdded == null) {
+                            firstAdded = clip;
+                        }
+                    }
+
+                    activeSelectionTarget = "IMAGE";
+                    if (firstAdded != null) {
+                        selectImageClip(firstAdded, false);
+                    }
+                    refreshImageTimelineUI();
                     updateBadgeLabels();
-                    bringControlsToFront();
-                    Toast.makeText(this, "Photo add ho gayi — drag karke set karein", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(
+                            this,
+                            uris.size() + " images timeline mein add ho gayin!",
+                            Toast.LENGTH_SHORT
+                    ).show();
                 }
             });
 
@@ -223,6 +300,7 @@ public class MainActivity extends AppCompatActivity {
                     if (matches != null && !matches.isEmpty()) {
                         String spokenText = matches.get(0).trim();
                         if (!spokenText.isEmpty()) {
+                            activeSelectionTarget = "TEXT";
                             setBothTextInputs(spokenText);
                             applyActiveBoxStyleToText(baseCaptionText);
                             renderSpannedCaption();
@@ -256,8 +334,11 @@ public class MainActivity extends AppCompatActivity {
         updateBadgeLabels();
         bringControlsToFront();
         renderTemplateGrid();
+        renderEffectsGrid();
 
         setupDockIcons();
+        setupEffectsControls();
+        setupImageTimingControls();
         setupAiSheetControls();
         setupCategoryAndAnimationButtons();
         setupSelectionButtons();
@@ -282,6 +363,7 @@ public class MainActivity extends AppCompatActivity {
                 isSyncingText = false;
                 syncCharStylesLength(baseCaptionText.length());
                 if (!baseCaptionText.trim().isEmpty()) {
+                    activeSelectionTarget = "TEXT";
                     tvCaption.setVisibility(View.VISIBLE);
                     renderSpannedCaption();
                     bringControlsToFront();
@@ -305,13 +387,16 @@ public class MainActivity extends AppCompatActivity {
             String entered = etCaptionInput.getText().toString().trim();
             if (!entered.isEmpty()) {
                 long[] range = parseStartEndMs();
+                activeSelectionTarget = "TEXT";
                 setBothTextInputs(entered);
                 captionSegments.clear();
-                captionSegments.add(new CaptionSegment("seg_0", entered, range[0], range[1]));
+                CaptionSegment seg = new CaptionSegment("seg_0", entered, range[0], range[1]);
+                captionSegments.add(seg);
+                activeSegment = seg;
                 refreshTimelineUI();
                 applyActiveBoxStyleToText(baseCaptionText);
                 renderSpannedCaption();
-                applyPlacementForSegment(captionSegments.get(0));
+                applyPlacementForSegment(seg);
                 tvCaption.setVisibility(View.VISIBLE);
                 bringControlsToFront();
                 playSelectedAnimation();
@@ -326,8 +411,11 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 long[] range = parseStartEndMs();
-                String segId = "seg_" + captionSegments.size();
-                captionSegments.add(new CaptionSegment(segId, entered, range[0], range[1]));
+                String segId = "seg_" + System.currentTimeMillis() + "_" + captionSegments.size();
+                CaptionSegment newSeg = new CaptionSegment(segId, entered, range[0], range[1]);
+                captionSegments.add(newSeg);
+                activeSegment = newSeg;
+                activeSelectionTarget = "TEXT";
 
                 double nextStartSec = range[1] / 1000.0;
                 double nextEndSec = nextStartSec + 3.0;
@@ -350,13 +438,28 @@ public class MainActivity extends AppCompatActivity {
         setupFontButtons();
 
         btnPlayPause.setOnClickListener(v -> {
-            if (videoView.isPlaying()) {
-                videoView.pause();
-                btnPlayPause.setImageResource(android.R.drawable.ic_media_play);
+            if (selectedVideoUri != null) {
+                if (videoView.isPlaying()) {
+                    videoView.pause();
+                    btnPlayPause.setImageResource(android.R.drawable.ic_media_play);
+                } else {
+                    videoView.start();
+                    btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
+                    playSelectedAnimation();
+                }
             } else {
-                videoView.start();
-                btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
-                playSelectedAnimation();
+                boolean playing = videoView.getTag() instanceof Boolean && (Boolean) videoView.getTag();
+                boolean nextState = !playing;
+                videoView.setTag(nextState);
+                if (nextState) {
+                    if (virtualClockMs >= computeTotalTimelineMs()) {
+                        virtualClockMs = 0L;
+                    }
+                    btnPlayPause.setImageResource(android.R.drawable.ic_media_pause);
+                    playSelectedAnimation();
+                } else {
+                    btnPlayPause.setImageResource(android.R.drawable.ic_media_play);
+                }
             }
         });
 
@@ -375,6 +478,7 @@ public class MainActivity extends AppCompatActivity {
         tvVoiceHint = findViewById(R.id.tvVoiceHint);
         tvTimelineSummary = findViewById(R.id.tvTimelineSummary);
         tvActiveTemplateBadge = findViewById(R.id.tvActiveTemplateBadge);
+        tvEffectCountLabel = findViewById(R.id.tvEffectCountLabel);
         tvIconLangLabel = findViewById(R.id.tvIconLangLabel);
         tvIconEmojiLabel = findViewById(R.id.tvIconEmojiLabel);
         tvSheetSpokenLang = findViewById(R.id.tvSheetSpokenLang);
@@ -383,10 +487,14 @@ public class MainActivity extends AppCompatActivity {
         tvCardGranularity = findViewById(R.id.tvCardGranularity);
         timelineListContainer = findViewById(R.id.timelineListContainer);
         timelineBlocksRow = findViewById(R.id.timelineBlocksRow);
+        imageTimelineRow = findViewById(R.id.imageTimelineRow);
         templateGridContainer = findViewById(R.id.templateGridContainer);
+        effectsGridContainer = findViewById(R.id.effectsGridContainer);
 
         editorPanel = findViewById(R.id.editorPanel);
         bottomBar = findViewById(R.id.bottomBar);
+        panelEffect = findViewById(R.id.panelEffect);
+        panelImageTiming = findViewById(R.id.panelImageTiming);
         panelAiCaptionsSheet = findViewById(R.id.panelAiCaptionsSheet);
         panelCaptionInput = findViewById(R.id.panelCaptionInput);
         panelHighlight = findViewById(R.id.panelHighlight);
@@ -395,9 +503,14 @@ public class MainActivity extends AppCompatActivity {
         panelAnimation = findViewById(R.id.panelAnimation);
         panelTemplate = findViewById(R.id.panelTemplate);
 
+        iconCanvas = findViewById(R.id.iconCanvas);
         iconPickVideo = findViewById(R.id.iconPickVideo);
         iconPhotos = findViewById(R.id.iconPhotos);
         iconCaptionText = findViewById(R.id.iconCaptionText);
+        iconEffect = findViewById(R.id.iconEffect);
+        iconFilter = findViewById(R.id.iconFilter);
+        iconSplit = findViewById(R.id.iconSplit);
+        iconDelete = findViewById(R.id.iconDelete);
         iconAutoCaption = findViewById(R.id.iconAutoCaption);
         iconVoiceMic = findViewById(R.id.iconVoiceMic);
         iconLang = findViewById(R.id.iconLang);
@@ -412,8 +525,12 @@ public class MainActivity extends AppCompatActivity {
         etStyleText = findViewById(R.id.etStyleText);
         etStartSec = findViewById(R.id.etStartSec);
         etEndSec = findViewById(R.id.etEndSec);
+        etImgStartSec = findViewById(R.id.etImgStartSec);
+        etImgEndSec = findViewById(R.id.etImgEndSec);
         btnApplyCaption = findViewById(R.id.btnApplyCaption);
         btnAddTimelineLine = findViewById(R.id.btnAddTimelineLine);
+        btnApplyImgTiming = findViewById(R.id.btnApplyImgTiming);
+        btnClearEffect = findViewById(R.id.btnClearEffect);
         btnSelectWord = findViewById(R.id.btnSelectWord);
         btnSelectAll = findViewById(R.id.btnSelectAll);
         btnClearSel = findViewById(R.id.btnClearSel);
@@ -425,6 +542,429 @@ public class MainActivity extends AppCompatActivity {
         btnCloseAiSheet = findViewById(R.id.btnCloseAiSheet);
         btnRunAiRecognize = findViewById(R.id.btnRunAiRecognize);
         btnPlayPause = findViewById(R.id.btnPlayPause);
+    }
+
+    private void setupEffectsControls() {
+        bindFxCat(R.id.btnFxCatAll, "ALL");
+        bindFxCat(R.id.btnFxCatMotion, "MOTION");
+        bindFxCat(R.id.btnFxCatShake, "SHAKE");
+        bindFxCat(R.id.btnFxCatZoom, "ZOOM");
+        bindFxCat(R.id.btnFxCatGlow, "GLOW");
+        bindFxCat(R.id.btnFxCatRetro, "RETRO");
+        bindFxCat(R.id.btnFxCatBeat, "BEAT");
+
+        if (btnClearEffect != null) {
+            btnClearEffect.setOnClickListener(v -> {
+                activeEffectId = null;
+                if (activeImageClip != null) {
+                    activeImageClip.effectId = null;
+                }
+                resetVisualTransforms(ivReactionPhoto);
+                resetVisualTransforms(tvCaption);
+                Toast.makeText(this, "Effect hata diya gaya", Toast.LENGTH_SHORT).show();
+            });
+        }
+    }
+
+    private void bindFxCat(int btnId, String cat) {
+        Button btn = findViewById(btnId);
+        if (btn != null) {
+            btn.setOnClickListener(v -> {
+                activeEffectCategory = cat;
+                renderEffectsGrid();
+            });
+        }
+    }
+
+    private void renderEffectsGrid() {
+        if (effectsGridContainer == null) return;
+        effectsGridContainer.removeAllViews();
+
+        List<EffectCatalog.VisualEffect> filtered = new ArrayList<>();
+        for (EffectCatalog.VisualEffect fx : EffectCatalog.getAllEffects()) {
+            if ("ALL".equals(activeEffectCategory) || activeEffectCategory.equals(fx.category)) {
+                filtered.add(fx);
+            }
+        }
+        if (filtered.isEmpty()) {
+            filtered.addAll(EffectCatalog.getAllEffects());
+        }
+
+        if (tvEffectCountLabel != null) {
+            tvEffectCountLabel.setText("Effects (" + filtered.size() + " / " + EffectCatalog.getAllEffects().size() + ")");
+        }
+
+        LinearLayout currentRow = null;
+        for (int i = 0; i < filtered.size(); i++) {
+            if (i % 2 == 0) {
+                currentRow = new LinearLayout(this);
+                currentRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+                rowLp.setMargins(0, 0, 0, 6);
+                currentRow.setLayoutParams(rowLp);
+                effectsGridContainer.addView(currentRow);
+            }
+
+            EffectCatalog.VisualEffect fx = filtered.get(i);
+            Button item = new Button(this);
+            item.setText(fx.name);
+            item.setAllCaps(false);
+            item.setSingleLine(true);
+            item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            item.setTextColor(Color.WHITE);
+            item.setBackgroundColor(Color.parseColor("#231E38"));
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0,
+                    dpToPx(38),
+                    1f
+            );
+            if (i % 2 != 0) {
+                lp.setMargins(dpToPx(6), 0, 0, 0);
+            }
+            item.setLayoutParams(lp);
+            item.setOnClickListener(v -> applyVisualEffect(fx));
+            currentRow.addView(item);
+        }
+    }
+
+    private void applyVisualEffect(EffectCatalog.VisualEffect fx) {
+        if (fx == null) return;
+        activeEffectId = fx.id;
+
+        View targetView = ("TEXT".equals(activeSelectionTarget) && tvCaption.getVisibility() == View.VISIBLE)
+                ? tvCaption
+                : (ivReactionPhoto != null && ivReactionPhoto.getVisibility() == View.VISIBLE ? ivReactionPhoto : tvCaption);
+
+        if (targetView == ivReactionPhoto && activeImageClip != null) {
+            activeImageClip.effectId = fx.id;
+        }
+
+        runEffectOnView(targetView, fx);
+        Toast.makeText(this, "Effect: " + fx.name, Toast.LENGTH_SHORT).show();
+    }
+
+    private void runEffectOnView(View target, EffectCatalog.VisualEffect fx) {
+        if (target == null || fx == null) return;
+        resetVisualTransforms(target);
+        target.animate()
+                .scaleX(fx.scaleX)
+                .scaleY(fx.scaleY)
+                .rotation(fx.rotation)
+                .translationX(fx.transX)
+                .translationY(fx.transY)
+                .alpha(fx.alpha)
+                .setDuration(fx.durationMs / 2)
+                .withEndAction(() -> target.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .rotation(0f)
+                        .translationX(0f)
+                        .translationY(0f)
+                        .alpha(1f)
+                        .setDuration(fx.durationMs / 2)
+                        .start())
+                .start();
+    }
+
+    private void resetVisualTransforms(View v) {
+        if (v == null) return;
+        v.animate().cancel();
+        v.setScaleX(1f);
+        v.setScaleY(1f);
+        v.setRotation(0f);
+        v.setTranslationX(0f);
+        v.setTranslationY(0f);
+        v.setAlpha(1f);
+    }
+
+    private void setupImageTimingControls() {
+        if (btnApplyImgTiming != null) {
+            btnApplyImgTiming.setOnClickListener(v -> {
+                if (activeImageClip == null) {
+                    Toast.makeText(this, "Pehle timeline se koi image chunein", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                double sSec = 0.0;
+                double eSec = 3.0;
+                try {
+                    if (etImgStartSec != null && !etImgStartSec.getText().toString().trim().isEmpty()) {
+                        sSec = Math.max(0.0, Double.parseDouble(etImgStartSec.getText().toString().trim()));
+                    }
+                    if (etImgEndSec != null && !etImgEndSec.getText().toString().trim().isEmpty()) {
+                        eSec = Double.parseDouble(etImgEndSec.getText().toString().trim());
+                    }
+                } catch (NumberFormatException ignored) {}
+                if (eSec <= sSec) eSec = sSec + 2.0;
+
+                activeImageClip.startMs = Math.round(sSec * 1000.0);
+                activeImageClip.endMs = Math.round(eSec * 1000.0);
+                refreshImageTimelineUI();
+                Toast.makeText(this, "Image timing set ho gayi!", Toast.LENGTH_SHORT).show();
+            });
+        }
+    }
+
+    private void selectImageClip(ImageClip clip, boolean seek) {
+        if (clip == null) return;
+        activeImageClip = clip;
+        activeSelectionTarget = "IMAGE";
+        if (ivReactionPhoto != null) {
+            ivReactionPhoto.setVisibility(View.VISIBLE);
+            ivReactionPhoto.setImageURI(clip.uri);
+        }
+        if (etImgStartSec != null) {
+            etImgStartSec.setText(String.format(Locale.US, "%.1f", clip.startMs / 1000f));
+        }
+        if (etImgEndSec != null) {
+            etImgEndSec.setText(String.format(Locale.US, "%.1f", clip.endMs / 1000f));
+        }
+        if (seek) {
+            if (selectedVideoUri != null && videoView != null) {
+                videoView.seekTo((int) clip.startMs);
+            } else {
+                virtualClockMs = clip.startMs;
+            }
+        }
+        if (clip.effectId != null) {
+            runEffectOnView(ivReactionPhoto, EffectCatalog.findById(clip.effectId));
+        }
+        refreshImageTimelineUI();
+        bringControlsToFront();
+    }
+
+    private void refreshImageTimelineUI() {
+        if (imageTimelineRow == null) return;
+        imageTimelineRow.removeAllViews();
+
+        for (int i = 0; i < imageClips.size(); i++) {
+            ImageClip clip = imageClips.get(i);
+            boolean isSelected = (activeImageClip != null && activeImageClip.id.equals(clip.id));
+
+            TextView pill = new TextView(this);
+            pill.setText(String.format(Locale.US, "Img %d (%s-%s)",
+                    i + 1, formatClock(clip.startMs), formatClock(clip.endMs)));
+            pill.setSingleLine(true);
+            pill.setTextColor(isSelected ? Color.BLACK : Color.WHITE);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            pill.setTypeface(Typeface.DEFAULT_BOLD);
+            pill.setBackgroundColor(isSelected ? Color.parseColor("#38BDF8") : Color.parseColor("#1E293B"));
+            pill.setPadding(dpToPx(8), dpToPx(5), dpToPx(8), dpToPx(5));
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            lp.setMargins(0, 0, dpToPx(6), 0);
+            pill.setLayoutParams(lp);
+            pill.setOnClickListener(v -> selectImageClip(clip, true));
+            imageTimelineRow.addView(pill);
+        }
+    }
+
+    private void splitActiveItem() {
+        long nowMs = getCurrentPlaybackMs();
+        if ("IMAGE".equals(activeSelectionTarget) && activeImageClip != null) {
+            long splitAt = nowMs;
+            if (splitAt <= activeImageClip.startMs + 200L || splitAt >= activeImageClip.endMs - 200L) {
+                splitAt = activeImageClip.startMs + ((activeImageClip.endMs - activeImageClip.startMs) / 2L);
+            }
+            if (splitAt <= activeImageClip.startMs + 100L) {
+                Toast.makeText(this, "Image split karne ke liye duration kam hai", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            long originalEnd = activeImageClip.endMs;
+            activeImageClip.endMs = splitAt;
+            int idx = imageClips.indexOf(activeImageClip);
+            ImageClip secondPart = new ImageClip(
+                    "img_" + System.currentTimeMillis() + "_split",
+                    activeImageClip.uri,
+                    splitAt,
+                    Math.max(splitAt + 500L, originalEnd),
+                    activeImageClip.effectId
+            );
+            imageClips.add(Math.max(0, idx + 1), secondPart);
+            activeImageClip = secondPart;
+            refreshImageTimelineUI();
+            updateBadgeLabels();
+            Toast.makeText(this, "Image split ho gayi!", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (activeSegment != null) {
+            long splitAt = nowMs;
+            if (splitAt <= activeSegment.startMs + 200L || splitAt >= activeSegment.endMs - 200L) {
+                splitAt = activeSegment.startMs + ((activeSegment.endMs - activeSegment.startMs) / 2L);
+            }
+            long originalEnd = activeSegment.endMs;
+            activeSegment.endMs = splitAt;
+            int idx = captionSegments.indexOf(activeSegment);
+            CaptionSegment secondSeg = new CaptionSegment(
+                    "seg_" + System.currentTimeMillis() + "_split",
+                    activeSegment.text,
+                    splitAt,
+                    Math.max(splitAt + 500L, originalEnd)
+            );
+            captionSegments.add(Math.max(0, idx + 1), secondSeg);
+            activeSegment = secondSeg;
+            refreshTimelineUI();
+            Toast.makeText(this, "Text block split ho gaya!", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        Toast.makeText(this, "Split karne ke liye pehle koi image ya text block chunein", Toast.LENGTH_SHORT).show();
+    }
+
+    private void deleteActiveItem() {
+        if ("IMAGE".equals(activeSelectionTarget) && activeImageClip != null) {
+            int idx = imageClips.indexOf(activeImageClip);
+            imageClips.remove(activeImageClip);
+            if (!imageClips.isEmpty()) {
+                ImageClip next = imageClips.get(Math.max(0, Math.min(idx, imageClips.size() - 1)));
+                selectImageClip(next, false);
+            } else {
+                activeImageClip = null;
+                if (ivReactionPhoto != null) {
+                    ivReactionPhoto.setVisibility(View.GONE);
+                }
+            }
+            refreshImageTimelineUI();
+            updateBadgeLabels();
+            Toast.makeText(this, "Image delete ho gayi!", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (activeSegment != null) {
+            int idx = captionSegments.indexOf(activeSegment);
+            captionSegments.remove(activeSegment);
+            if (!captionSegments.isEmpty()) {
+                activeSegment = captionSegments.get(Math.max(0, Math.min(idx, captionSegments.size() - 1)));
+                baseCaptionText = activeSegment.text;
+                renderSpannedCaption();
+            } else {
+                activeSegment = null;
+                baseCaptionText = "";
+                tvCaption.setText("");
+                tvCaption.setVisibility(View.INVISIBLE);
+            }
+            refreshTimelineUI();
+            Toast.makeText(this, "Text block delete ho gaya!", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        Toast.makeText(this, "Delete karne ke liye koi item chunein", Toast.LENGTH_SHORT).show();
+    }
+
+    private long getCurrentPlaybackMs() {
+        if (selectedVideoUri != null && videoView != null) {
+            return Math.max(0L, videoView.getCurrentPosition());
+        }
+        return Math.max(0L, virtualClockMs);
+    }
+
+    private long computeTotalTimelineMs() {
+        long maxMs = 0L;
+        for (ImageClip clip : imageClips) {
+            if (clip.endMs > maxMs) maxMs = clip.endMs;
+        }
+        for (CaptionSegment seg : captionSegments) {
+            if (seg.endMs > maxMs) maxMs = seg.endMs;
+        }
+        return maxMs;
+    }
+
+    private void syncImageWithTime(long currentPos) {
+        if (ivReactionPhoto == null) return;
+        if (imageClips.isEmpty()) {
+            ivReactionPhoto.setVisibility(View.GONE);
+            return;
+        }
+
+        ImageClip matched = null;
+        for (ImageClip clip : imageClips) {
+            if (currentPos >= clip.startMs && currentPos <= clip.endMs) {
+                matched = clip;
+                break;
+            }
+        }
+
+        if (matched != null) {
+            ivReactionPhoto.setVisibility(View.VISIBLE);
+            if (activeImageClip != matched) {
+                activeImageClip = matched;
+                ivReactionPhoto.setImageURI(matched.uri);
+                if (matched.effectId != null) {
+                    runEffectOnView(ivReactionPhoto, EffectCatalog.findById(matched.effectId));
+                }
+                refreshImageTimelineUI();
+                bringControlsToFront();
+            }
+        } else if (activeImageClip == null) {
+            ivReactionPhoto.setVisibility(View.GONE);
+        }
+    }
+
+    private void cycleCanvasAspect() {
+        canvasAspectIndex = (canvasAspectIndex + 1) % 4;
+        String[] labels = {"Canvas: Original", "Canvas: 9:16 Reel", "Canvas: 4:5 Post", "Canvas: 1:1 Square"};
+        if (videoView != null && rootCanvas != null) {
+            int cw = rootCanvas.getWidth();
+            int ch = rootCanvas.getHeight();
+            if (cw > 0 && ch > 0) {
+                ViewGroup.LayoutParams lp = videoView.getLayoutParams();
+                if (canvasAspectIndex == 1) {
+                    lp.width = Math.min(cw, (int) (ch * 9f / 16f));
+                    lp.height = ch;
+                } else if (canvasAspectIndex == 2) {
+                    lp.width = cw;
+                    lp.height = Math.min(ch, (int) (cw * 5f / 4f));
+                } else if (canvasAspectIndex == 3) {
+                    int side = Math.min(cw, ch);
+                    lp.width = side;
+                    lp.height = side;
+                } else {
+                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                    lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                }
+                videoView.setLayoutParams(lp);
+            }
+        }
+        Toast.makeText(this, labels[canvasAspectIndex], Toast.LENGTH_SHORT).show();
+    }
+
+    private void cycleFilterMode() {
+        filterModeIndex = (filterModeIndex + 1) % 5;
+        String[] names = {"Filter: Normal", "Filter: Vivid", "Filter: Warm", "Filter: Cool", "Filter: Mono"};
+        ColorMatrix cm = new ColorMatrix();
+        if (filterModeIndex == 1) {
+            cm.setSaturation(1.45f);
+        } else if (filterModeIndex == 2) {
+            cm.set(new float[]{
+                    1.15f, 0f, 0f, 0f, 12f,
+                    0f, 1.02f, 0f, 0f, 4f,
+                    0f, 0f, 0.85f, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f
+            });
+        } else if (filterModeIndex == 3) {
+            cm.set(new float[]{
+                    0.88f, 0f, 0f, 0f, 0f,
+                    0f, 1.02f, 0f, 0f, 4f,
+                    0f, 0f, 1.18f, 0f, 12f,
+                    0f, 0f, 0f, 1f, 0f
+            });
+        } else if (filterModeIndex == 4) {
+            cm.setSaturation(0f);
+        }
+
+        ColorMatrixColorFilter filter = (filterModeIndex == 0) ? null : new ColorMatrixColorFilter(cm);
+        if (ivReactionPhoto != null) {
+            ivReactionPhoto.setColorFilter(filter);
+        }
+        Toast.makeText(this, names[filterModeIndex], Toast.LENGTH_SHORT).show();
     }
 
     private void renderTemplateGrid() {
@@ -520,6 +1060,7 @@ public class MainActivity extends AppCompatActivity {
         applyPlacementForSegment(activeSegment);
 
         if (!baseCaptionText.trim().isEmpty()) {
+            activeSelectionTarget = "TEXT";
             applyActiveBoxStyleToText(baseCaptionText);
             renderSpannedCaption();
             tvCaption.setVisibility(View.VISIBLE);
@@ -759,8 +1300,7 @@ public class MainActivity extends AppCompatActivity {
             tvActiveTemplateBadge.setText("Box: " + activeBox.title);
         }
         if (tvTimelineSummary != null) {
-            String photoStatus = (manualPhotoUri != null) ? "1 photo" : "0 photo";
-            tvTimelineSummary.setText(captionSegments.size() + " blocks • " + photoStatus);
+            tvTimelineSummary.setText(captionSegments.size() + " text • " + imageClips.size() + " images");
         }
     }
 
@@ -890,15 +1430,16 @@ public class MainActivity extends AppCompatActivity {
 
         for (int i = 0; i < captionSegments.size(); i++) {
             CaptionSegment seg = captionSegments.get(i);
+            boolean isSelected = (activeSegment != null && activeSegment.id.equals(seg.id));
 
             if (timelineBlocksRow != null) {
                 TextView pill = new TextView(this);
                 pill.setText(seg.text);
                 pill.setSingleLine(true);
-                pill.setTextColor(Color.WHITE);
+                pill.setTextColor(isSelected ? Color.BLACK : Color.WHITE);
                 pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
                 pill.setTypeface(Typeface.DEFAULT_BOLD);
-                pill.setBackgroundColor(Color.parseColor("#7C3AED"));
+                pill.setBackgroundColor(isSelected ? Color.parseColor("#FFD60A") : Color.parseColor("#7C3AED"));
                 pill.setPadding(dpToPx(8), dpToPx(4), dpToPx(8), dpToPx(4));
 
                 LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
@@ -938,15 +1479,19 @@ public class MainActivity extends AppCompatActivity {
 
     private void jumpToSegment(CaptionSegment seg) {
         activeSegment = seg;
+        activeSelectionTarget = "TEXT";
         setBothTextInputs(seg.text);
         if (etStartSec != null) etStartSec.setText(String.format(Locale.US, "%.1f", seg.startMs / 1000f));
         if (etEndSec != null) etEndSec.setText(String.format(Locale.US, "%.1f", seg.endMs / 1000f));
-        if (videoView != null) {
+        if (selectedVideoUri != null && videoView != null) {
             videoView.seekTo((int) seg.startMs);
+        } else {
+            virtualClockMs = seg.startMs;
         }
         applyActiveBoxStyleToText(baseCaptionText);
         renderSpannedCaption();
         applyPlacementForSegment(seg);
+        refreshTimelineUI();
         tvCaption.setVisibility(View.VISIBLE);
         bringControlsToFront();
         playSelectedAnimation();
@@ -1014,7 +1559,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (selectedVideoUri == null) {
-            Toast.makeText(this, "Pehle Audio/Vid icon se voice/audio chunein", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Pehle Audio icon se audio/video chunein", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -1069,6 +1614,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setupDockIcons() {
+        if (iconCanvas != null) {
+            iconCanvas.setOnClickListener(v -> {
+                highlightDockIcon(v);
+                cycleCanvasAspect();
+            });
+        }
+
         iconPickVideo.setOnClickListener(v -> {
             highlightDockIcon(v);
             pickVideoLauncher.launch("*/*");
@@ -1077,7 +1629,16 @@ public class MainActivity extends AppCompatActivity {
         if (iconPhotos != null) {
             iconPhotos.setOnClickListener(v -> {
                 highlightDockIcon(v);
-                pickPhotoLauncher.launch("image/*");
+                if (activeImageClip != null) {
+                    toggleSubPanel(panelImageTiming);
+                } else {
+                    pickPhotosLauncher.launch("image/*");
+                }
+            });
+            iconPhotos.setOnLongClickListener(v -> {
+                highlightDockIcon(v);
+                pickPhotosLauncher.launch("image/*");
+                return true;
             });
         }
 
@@ -1085,6 +1646,35 @@ public class MainActivity extends AppCompatActivity {
             highlightDockIcon(v);
             toggleSubPanel(panelCaptionInput);
         });
+
+        if (iconEffect != null) {
+            iconEffect.setOnClickListener(v -> {
+                highlightDockIcon(v);
+                renderEffectsGrid();
+                toggleSubPanel(panelEffect);
+            });
+        }
+
+        if (iconFilter != null) {
+            iconFilter.setOnClickListener(v -> {
+                highlightDockIcon(v);
+                cycleFilterMode();
+            });
+        }
+
+        if (iconSplit != null) {
+            iconSplit.setOnClickListener(v -> {
+                highlightDockIcon(v);
+                splitActiveItem();
+            });
+        }
+
+        if (iconDelete != null) {
+            iconDelete.setOnClickListener(v -> {
+                highlightDockIcon(v);
+                deleteActiveItem();
+            });
+        }
 
         if (iconTemplate != null) {
             iconTemplate.setOnClickListener(v -> {
@@ -1191,6 +1781,8 @@ public class MainActivity extends AppCompatActivity {
         if (targetPanel == null || editorPanel == null) return;
         boolean willShow = targetPanel.getVisibility() != View.VISIBLE;
 
+        if (panelEffect != null) panelEffect.setVisibility(View.GONE);
+        if (panelImageTiming != null) panelImageTiming.setVisibility(View.GONE);
         if (panelAiCaptionsSheet != null) panelAiCaptionsSheet.setVisibility(View.GONE);
         if (panelCaptionInput != null) panelCaptionInput.setVisibility(View.GONE);
         if (panelHighlight != null) panelHighlight.setVisibility(View.GONE);
@@ -1626,6 +2218,7 @@ public class MainActivity extends AppCompatActivity {
         tvCaption.setOnTouchListener((view, event) -> {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    activeSelectionTarget = "TEXT";
                     capDX = view.getX() - event.getRawX();
                     capDY = view.getY() - event.getRawY();
                     return true;
@@ -1652,6 +2245,7 @@ public class MainActivity extends AppCompatActivity {
         ivReactionPhoto.setOnTouchListener((view, event) -> {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    activeSelectionTarget = "IMAGE";
                     imgDX = view.getX() - event.getRawX();
                     imgDY = view.getY() - event.getRawY();
                     return true;
