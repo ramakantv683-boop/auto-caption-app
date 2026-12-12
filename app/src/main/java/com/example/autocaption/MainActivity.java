@@ -93,6 +93,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private ViewGroup rootCanvas;
+    private View previewStage;
     private VideoView videoView;
     private ImageView ivReactionPhoto;
     private TextView tvCaption;
@@ -167,6 +168,10 @@ public class MainActivity extends AppCompatActivity {
     private Button btnCloseAiSheet;
     private Button btnRunAiRecognize;
     private ImageButton btnPlayPause;
+    private ImageButton btnCloseStudio;
+    private ImageButton btnCloseEffectPanel;
+    private ImageButton btnUndo;
+    private ImageButton btnExpandPreview;
 
     private float capDX = 0f;
     private float capDY = 0f;
@@ -174,15 +179,16 @@ public class MainActivity extends AppCompatActivity {
     private float imgDY = 0f;
 
     private boolean isEmojiOn = true;
+    private boolean isStageExpanded = false;
     private int langModeIndex = 0; // 0 = HINGLISH, 1 = HINDI, 2 = EN
     private int translateModeIndex = 0; // 0 = OFF, 1 = HINGLISH, 2 = HINDI, 3 = EN
     private String activeCategoryTab = "ALL";
     private String activeEffectCategory = "ALL";
-    private String splitMode = "LINE_BY_LINE"; // LINE_BY_LINE or WORD_BY_WORD
+    private String splitMode = "LINE_BY_LINE";
     private String activeEffectId = null;
-    private String activeSelectionTarget = "IMAGE"; // "IMAGE" or "TEXT"
-    private int canvasAspectIndex = 0; // 0 = Fit, 1 = 9:16, 2 = 4:5, 3 = 1:1
-    private int filterModeIndex = 0; // 0 = Normal, 1 = Vivid, 2 = Warm, 3 = Cool, 4 = Mono
+    private String activeSelectionTarget = "IMAGE";
+    private int canvasAspectIndex = 0;
+    private int filterModeIndex = 0;
 
     private TypographyStyleCatalog.TemplateBox activeBox =
             TypographyStyleCatalog.getAllTemplates().get(0);
@@ -229,7 +235,7 @@ public class MainActivity extends AppCompatActivity {
                     currentPos = virtualClockMs;
                     dur = computeTotalTimelineMs();
                 }
-                tvTime.setText(formatClock(currentPos) + "/" + formatClock(dur));
+                tvTime.setText(formatClock(currentPos) + " / " + formatClock(dur));
                 syncImageWithTime(currentPos);
                 syncTypographyWithTime(currentPos);
             }
@@ -276,6 +282,7 @@ public class MainActivity extends AppCompatActivity {
                         selectImageClip(firstAdded, false);
                     }
                     refreshImageTimelineUI();
+                    renderEffectsGrid();
                     updateBadgeLabels();
                     Toast.makeText(
                             this,
@@ -321,6 +328,7 @@ public class MainActivity extends AppCompatActivity {
 
         bindViews();
         setupVideoListeners();
+        setupStudioHeaderAndTransport();
 
         tvCaption.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         tvCaption.setVisibility(View.INVISIBLE);
@@ -470,6 +478,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void bindViews() {
         rootCanvas = findViewById(R.id.rootCanvas);
+        previewStage = findViewById(R.id.previewStage);
         videoView = findViewById(R.id.videoView);
         ivReactionPhoto = findViewById(R.id.ivReactionPhoto);
         tvCaption = findViewById(R.id.tvCaption);
@@ -542,6 +551,58 @@ public class MainActivity extends AppCompatActivity {
         btnCloseAiSheet = findViewById(R.id.btnCloseAiSheet);
         btnRunAiRecognize = findViewById(R.id.btnRunAiRecognize);
         btnPlayPause = findViewById(R.id.btnPlayPause);
+        btnCloseStudio = findViewById(R.id.btnCloseStudio);
+        btnCloseEffectPanel = findViewById(R.id.btnCloseEffectPanel);
+        btnUndo = findViewById(R.id.btnUndo);
+        btnExpandPreview = findViewById(R.id.btnExpandPreview);
+    }
+
+    private void setupStudioHeaderAndTransport() {
+        if (btnCloseStudio != null) {
+            btnCloseStudio.setOnClickListener(v -> {
+                if (editorPanel != null && editorPanel.getVisibility() == View.VISIBLE) {
+                    editorPanel.setVisibility(View.GONE);
+                } else {
+                    finish();
+                }
+            });
+        }
+
+        if (btnCloseEffectPanel != null) {
+            btnCloseEffectPanel.setOnClickListener(v -> {
+                if (panelEffect != null) panelEffect.setVisibility(View.GONE);
+                if (editorPanel != null) editorPanel.setVisibility(View.GONE);
+            });
+        }
+
+        if (btnUndo != null) {
+            btnUndo.setOnClickListener(v -> {
+                activeEffectId = null;
+                if (activeImageClip != null) activeImageClip.effectId = null;
+                resetVisualTransforms(ivReactionPhoto);
+                resetVisualTransforms(tvCaption);
+                Toast.makeText(this, "Undo applied", Toast.LENGTH_SHORT).show();
+            });
+        }
+
+        if (btnExpandPreview != null && previewStage != null) {
+            btnExpandPreview.setOnClickListener(v -> {
+                isStageExpanded = !isStageExpanded;
+                ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) previewStage.getLayoutParams();
+                if (isStageExpanded) {
+                    lp.topMargin = dpToPx(34);
+                    lp.bottomMargin = dpToPx(44);
+                    if (editorPanel != null) editorPanel.setVisibility(View.GONE);
+                    if (bottomBar != null) bottomBar.setVisibility(View.GONE);
+                } else {
+                    lp.topMargin = dpToPx(88);
+                    lp.bottomMargin = dpToPx(326);
+                    if (bottomBar != null) bottomBar.setVisibility(View.VISIBLE);
+                }
+                previewStage.setLayoutParams(lp);
+                bringControlsToFront();
+            });
+        }
     }
 
     private void setupEffectsControls() {
@@ -591,44 +652,76 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (tvEffectCountLabel != null) {
-            tvEffectCountLabel.setText("Effects (" + filtered.size() + " / " + EffectCatalog.getAllEffects().size() + ")");
+            tvEffectCountLabel.setText("Video Effects (" + filtered.size() + ")");
         }
 
+        Uri previewThumbUri = (activeImageClip != null)
+                ? activeImageClip.uri
+                : (!imageClips.isEmpty() ? imageClips.get(0).uri : null);
+
+        int cols = 4;
         LinearLayout currentRow = null;
         for (int i = 0; i < filtered.size(); i++) {
-            if (i % 2 == 0) {
+            if (i % cols == 0) {
                 currentRow = new LinearLayout(this);
                 currentRow.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                 );
-                rowLp.setMargins(0, 0, 0, 6);
+                rowLp.setMargins(0, 0, 0, dpToPx(8));
                 currentRow.setLayoutParams(rowLp);
                 effectsGridContainer.addView(currentRow);
             }
 
             EffectCatalog.VisualEffect fx = filtered.get(i);
-            Button item = new Button(this);
-            item.setText(fx.name);
-            item.setAllCaps(false);
-            item.setSingleLine(true);
-            item.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-            item.setTextColor(Color.WHITE);
-            item.setBackgroundColor(Color.parseColor("#231E38"));
+            boolean isSelected = fx.id.equals(activeEffectId);
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setPadding(dpToPx(3), dpToPx(3), dpToPx(3), dpToPx(4));
+            card.setBackgroundColor(isSelected ? Color.parseColor("#2B213B") : Color.parseColor("#181624"));
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     0,
-                    dpToPx(38),
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
                     1f
             );
-            if (i % 2 != 0) {
-                lp.setMargins(dpToPx(6), 0, 0, 0);
+            if (i % cols != 0) {
+                lp.setMargins(dpToPx(5), 0, 0, 0);
             }
-            item.setLayoutParams(lp);
-            item.setOnClickListener(v -> applyVisualEffect(fx));
-            currentRow.addView(item);
+            card.setLayoutParams(lp);
+
+            ImageView thumb = new ImageView(this);
+            thumb.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dpToPx(56)
+            ));
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            if (previewThumbUri != null) {
+                thumb.setImageURI(previewThumbUri);
+            } else {
+                thumb.setBackgroundColor(Color.parseColor("#242038"));
+                thumb.setImageResource(android.R.drawable.btn_star_big_on);
+            }
+
+            TextView label = new TextView(this);
+            label.setText(fx.name);
+            label.setSingleLine(true);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            label.setGravity(Gravity.CENTER);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+            label.setTextColor(isSelected ? Color.parseColor("#FF2A55") : Color.WHITE);
+            label.setPadding(0, dpToPx(3), 0, 0);
+
+            card.addView(thumb);
+            card.addView(label);
+            card.setOnClickListener(v -> {
+                applyVisualEffect(fx);
+                renderEffectsGrid();
+            });
+            currentRow.addView(card);
         }
     }
 
@@ -745,24 +838,37 @@ public class MainActivity extends AppCompatActivity {
             ImageClip clip = imageClips.get(i);
             boolean isSelected = (activeImageClip != null && activeImageClip.id.equals(clip.id));
 
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.HORIZONTAL);
+            tile.setGravity(Gravity.CENTER_VERTICAL);
+            tile.setPadding(dpToPx(3), dpToPx(2), dpToPx(8), dpToPx(2));
+            tile.setBackgroundColor(isSelected ? Color.parseColor("#FF2A55") : Color.parseColor("#1B1929"));
+
+            ImageView miniThumb = new ImageView(this);
+            miniThumb.setLayoutParams(new LinearLayout.LayoutParams(dpToPx(34), dpToPx(34)));
+            miniThumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            miniThumb.setImageURI(clip.uri);
+
             TextView pill = new TextView(this);
-            pill.setText(String.format(Locale.US, "Img %d (%s-%s)",
+            pill.setText(String.format(Locale.US, "Clip %d (%s-%s)",
                     i + 1, formatClock(clip.startMs), formatClock(clip.endMs)));
             pill.setSingleLine(true);
-            pill.setTextColor(isSelected ? Color.BLACK : Color.WHITE);
+            pill.setTextColor(Color.WHITE);
             pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
             pill.setTypeface(Typeface.DEFAULT_BOLD);
-            pill.setBackgroundColor(isSelected ? Color.parseColor("#38BDF8") : Color.parseColor("#1E293B"));
-            pill.setPadding(dpToPx(8), dpToPx(5), dpToPx(8), dpToPx(5));
+            pill.setPadding(dpToPx(6), 0, 0, 0);
+
+            tile.addView(miniThumb);
+            tile.addView(pill);
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
+                    dpToPx(38)
             );
             lp.setMargins(0, 0, dpToPx(6), 0);
-            pill.setLayoutParams(lp);
-            pill.setOnClickListener(v -> selectImageClip(clip, true));
-            imageTimelineRow.addView(pill);
+            tile.setLayoutParams(lp);
+            tile.setOnClickListener(v -> selectImageClip(clip, true));
+            imageTimelineRow.addView(tile);
         }
     }
 
@@ -911,6 +1017,11 @@ public class MainActivity extends AppCompatActivity {
     private void cycleCanvasAspect() {
         canvasAspectIndex = (canvasAspectIndex + 1) % 4;
         String[] labels = {"Canvas: Original", "Canvas: 9:16 Reel", "Canvas: 4:5 Post", "Canvas: 1:1 Square"};
+        String[] resBadges = {"1080P", "9:16", "4:5", "1:1"};
+        TextView badge = findViewById(R.id.tvCanvasResBadge);
+        if (badge != null) {
+            badge.setText(resBadges[canvasAspectIndex]);
+        }
         if (videoView != null && rootCanvas != null) {
             int cw = rootCanvas.getWidth();
             int ch = rootCanvas.getHeight();
@@ -1440,7 +1551,7 @@ public class MainActivity extends AppCompatActivity {
                 pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
                 pill.setTypeface(Typeface.DEFAULT_BOLD);
                 pill.setBackgroundColor(isSelected ? Color.parseColor("#FFD60A") : Color.parseColor("#7C3AED"));
-                pill.setPadding(dpToPx(8), dpToPx(4), dpToPx(8), dpToPx(4));
+                pill.setPadding(dpToPx(8), dpToPx(5), dpToPx(8), dpToPx(5));
 
                 LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
